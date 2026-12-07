@@ -23,8 +23,11 @@ for `test-verify`, not a substitute for it.
 
 ## Expert Vocabulary Payload
 
-**Workspace layout:** Cargo workspace at repo root; crates `keel-parser` (lib)
-and `keel-cli` (bin → `target/release/keel.exe`). Both compile under
+**Workspace layout:** Cargo workspace at repo root; crates `keel-parser` (lib),
+the D0479 members under `members/` — layered leaf crates, then the read model
+`keel-model`, then the write layer `keel-write`, each a lib that `keel-cli` re-exports
+under its old module path; `[workspace] members` in `Cargo.toml` is the one list of them
+(D0486) — and `keel-cli` (bin → `target/release/keel.exe`). All compile under
 `#![deny(warnings, clippy::all, clippy::pedantic, clippy::nursery)]` — a warning
 **is** a build failure here, by design (rustS0 DoD).
 

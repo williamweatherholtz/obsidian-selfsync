@@ -7,6 +7,8 @@ package ProjectDeliveryS2 {
 
     #CharteredBy dependency from e2ServerKeyringAndGuardStory to d0096;
 
+    #Delivers dependency from e2ServerKeyringAndGuardStory to e2eeServerKeyringAndGuard;
+
     part e2ServerKeyringAndGuardStory : Story {
         :>> id = "57a14db5-3323-490b-b32e-b1f586b9931a";
         :>> title = "Sprint 2: E2 e2eeServerKeyringAndGuard, the server stores, validates, mirrors and reindexes an encrypted vault without the key (8 pts)";

@@ -7,6 +7,8 @@ package ProjectDeliveryS1 {
 
     #CharteredBy dependency from e1CryptoCoreStory to d0096;
 
+    #Delivers dependency from e1CryptoCoreStory to e2eeCryptoCore;
+
     part e1CryptoCoreStory : Story {
         :>> id = "4d0b332a-5681-4dca-889d-d71c7b848974";
         :>> title = "Sprint 1: E1 e2eeCryptoCore, the client crypto core of optional E2EE (5 pts)";

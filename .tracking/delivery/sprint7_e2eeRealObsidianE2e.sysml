@@ -7,6 +7,8 @@ package ProjectDeliveryS7 {
 
     #CharteredBy dependency from e2eeRealObsidianE2eStory to d0112;
 
+    #Delivers dependency from e2eeRealObsidianE2eStory to e2eeRealObsidianE2e;
+
     part e2eeRealObsidianE2eStory : Story {
         :>> id = "d5918fa1-c5b9-4a19-b8c0-1758f8338b8d";
         :>> title = "Sprint 7: an encrypted vault created and joined through the plugin dialogs in real Obsidian, synced both ways, the server volume free of plaintext, the desktop KDF and sync times measured (5 pts)";

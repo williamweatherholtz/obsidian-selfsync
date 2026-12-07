@@ -7,6 +7,8 @@ package ProjectDeliveryS3 {
 
     #CharteredBy dependency from e3aClientWiringStory to d0096;
 
+    #Delivers dependency from e3aClientWiringStory to e2eeClientWiring;
+
     part e3aClientWiringStory : Story {
         :>> id = "111320c3-ba58-4197-9bfe-ea053291f0d5";
         :>> title = "Sprint 3: E3a e2eeClientWiring, the sync engine encrypts and decrypts through one seam and an enrolled device never falls back to plaintext (8 pts)";

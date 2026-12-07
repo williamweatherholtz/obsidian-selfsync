@@ -7,6 +7,8 @@ package ProjectDeliveryS5 {
 
     #CharteredBy dependency from e4RealServerE2eStory to d0096;
 
+    #Delivers dependency from e4RealServerE2eStory to e2eeRealServerE2e;
+
     part e4RealServerE2eStory : Story {
         :>> id = "083a1611-8efd-4aa4-b3e8-c0aa10936a64";
         :>> title = "Sprint 5: E4 e2eeRealServerE2e, the feature works end to end against a real server and the release ships with the define off until the owner accepts the KDF default (8 pts)";

@@ -7,6 +7,8 @@ package ProjectDeliveryS4 {
 
     #CharteredBy dependency from e3bClientFlowsStory to d0096;
 
+    #Delivers dependency from e3bClientFlowsStory to e2eeClientFlows;
+
     part e3bClientFlowsStory : Story {
         :>> id = "9b58461f-673d-4525-a925-570437fd47b4";
         :>> title = "Sprint 4: E3b e2eeClientFlows, a user can create, join, re-enrol, migrate and refuse-to-mount an encrypted vault from the plugin (5 pts)";

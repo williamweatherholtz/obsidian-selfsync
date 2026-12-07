@@ -1,0 +1,172 @@
+# Engine resync -> keel 0.6.2 (build b80a716)
+
+Written by `keel migrate` on 2026-12-07. This file IS the transform record for the resync
+committed beside it, in the sense D0067 means: a bulk change that crosses ownership
+boundaries has to carry, in its own commit, a readable account of what it touched. The
+`ownership` guard reads this directory to suspend D0108 for that commit.
+
+.engine/ is a copy of the engine tree, and the items in it name the upstream actors who
+authored them. A resync rewrites those items in place; no actor running the migration owns
+them all. That is the boundary this record accounts for.
+
+## Control totals
+
+- files written: 154
+- edits: 154
+
+## Files
+
+- .engine/claude-plugin/.claude-plugin/plugin.json
+- .engine/claude-plugin/hooks/hooks.json
+- .engine/cli/commands.sysml
+- .engine/contracts/control-events.toml
+- .engine/contracts/indicator-triggers.toml
+- .engine/contracts/reverify.toml
+- .engine/contracts/verb-renames.toml
+- .engine/reference/decisions/0425-managementWorkIsFarmedToVerifierAgents.sysml
+- .engine/reference/decisions/0438-verifierProcedureIsTheTestVerifySkill.sysml
+- .engine/reference/decisions/0460-testResultSkillNamesTheBindingCommit.sysml
+- .engine/reference/decisions/0461-retroNamesADecisionAsWritten.sysml
+- .engine/reference/decisions/0463-directionCitedLinksItsStatement.sysml
+- .engine/reference/decisions/0464-dominanceRuleOrDominanceBar.sysml
+- .engine/reference/decisions/0465-acceptedCharterAuthorisesTheLockedEdit.sysml
+- .engine/reference/decisions/0466-ruleReadsAtWhichSample.sysml
+- .engine/reference/decisions/0467-retroFindingIsAnIssueFirst.sysml
+- .engine/reference/decisions/0468-hostCostIndicatorsCarryTheirThresholds.sysml
+- .engine/reference/decisions/0469-gateDecisionCarriesItsMeasuredCost.sysml
+- .engine/reference/decisions/0470-aRejectionIsHumanJudgedWhereAnAcceptanceIs.sysml
+- .engine/reference/decisions/0471-livingDocsNameOnlyDeclaredCliVerbs.sysml
+- .engine/reference/decisions/0472-docGuardsReadOneLivingSurface.sysml
+- .engine/reference/decisions/0473-recorderReportRefusesNonRecordWrites.sysml
+- .engine/reference/decisions/0474-touchedReceiptIsContentKeyedPerBinary.sysml
+- .engine/reference/decisions/0475-nextestIsTheTouchedRunner.sysml
+- .engine/reference/decisions/0476-verifyLadderStopsAtTheFirstRed.sysml
+- .engine/reference/decisions/0477-cliSurfaceReadsTheFactsInForceAndEveryField.sysml
+- .engine/reference/decisions/0478-keelStaysTheTracker.sysml
+- .engine/reference/decisions/0479-crateSplitsIntoGranularMembers.sysml
+- .engine/reference/decisions/0480-keelIssuesOwnsTheItemProcesses.sysml
+- .engine/reference/decisions/0481-touchedSetDescendsTheWorkspace.sysml
+- .engine/reference/decisions/0482-guardReceiptsKeyPerGuard.sysml
+- .engine/reference/decisions/0483-workspaceLayeringIsGuarded.sysml
+- .engine/reference/decisions/0484-buildSkillNamesTheMembers.sysml
+- .engine/reference/decisions/0485-a-view-runs-no-guard.sysml
+- .engine/reference/decisions/0486-buildSkillNamesTheLayering.sysml
+- .engine/reference/decisions/0487-projectDecisionInKeelIssues.sysml
+- .engine/reference/decisions/0488-projectProcessesResolveFromTheProjectTree.sysml
+- .engine/reference/decisions/0489-aStepBindsToAProjectTest.sysml
+- .engine/reference/decisions/0490-processGatesIsOneRung.sysml
+- .engine/reference/decisions/0491-aStarvedCatIsDeniedAndTheBackslashDenyNamesTheEditTool.sysml
+- .engine/reference/decisions/0492-recorderReportAccountsForEveryOwedRecord.sysml
+- .engine/reference/decisions/0493-oneTouchedRunAtATimePerTree.sysml
+- .engine/reference/decisions/0494-verifierStemsRowNamesTheEmbeddedTree.sysml
+- .engine/reference/decisions/0495-clippyLintsTheTripleCiLints.sysml
+- .engine/reference/decisions/0496-scriptProbesRunBeforeCommit.sysml
+- .engine/reference/decisions/0497-verifyWaitsForItsPid.sysml
+- .engine/reference/decisions/0498-unitTestScratchIsPerProcess.sysml
+- .engine/reference/decisions/0499-guardTestsNameScratchPerProcess.sysml
+- .engine/reference/decisions/0500-probePairTravelsInAFile.sysml
+- .engine/reference/decisions/0501-subagentBaselineIsItsOwnStart.sysml
+- .engine/reference/decisions/0502-verifierStopIsNeverABlock.sysml
+- .engine/reference/decisions/0503-guardNamesAreAFactOfTheSchemaMember.sysml
+- .engine/reference/decisions/0504-guardSourceLockIsADirectoryPrefix.sysml
+- .engine/reference/decisions/0505-lockedTestAnchorRepointsThroughKeelFs.sysml
+- .engine/reference/decisions/0506-suiteDependsOnNoViewOrGuard.sysml
+- .engine/reference/decisions/0507-processMemberSitsAboveTheGatesItRuns.sysml
+- .engine/reference/decisions/0508-keelIssuesReadsTheModelAndTheWriteApiAndNothingAbove.sysml
+- .engine/reference/decisions/0509-keelServeSitsAboveEveryMemberAndBelowTheBinary.sysml
+- .engine/reference/decisions/0510-sittingReviewIsFinishedByAnalysisNotConfirmation.sysml
+- .engine/reference/decisions/0511-claudeHooksAreAMemberBelowTheConsole.sysml
+- .engine/reference/decisions/0512-sharedHelpersLiveBelowEveryVerbThatReadsThem.sysml
+- .engine/reference/decisions/0513-adherenceAndHistoryAreGuardsCodeCursorAndEnrollAreProcessCode.sysml
+- .engine/reference/decisions/0514-livingDocsCiteSourceThatResolves.sysml
+- .engine/reference/decisions/0515-sprintNamesTheItemItDelivers.sysml
+- .engine/reference/decisions/0516-recorderRefusalCannotCiteTheVerifiersNotedWritesLine.sysml
+- .engine/reference/decisions/0517-bareNameResolvesLocallyOrUniquelyOrRefuses.sysml
+- .engine/reference/decisions/0518-groundStepBindsToACheckThatReadsThePage.sysml
+- .engine/reference/decisions/0519-a-migration-carries-its-own-evidence.sysml
+- .engine/reference/decisions/0520-shipped-claims-are-held-where-they-are-made.sysml
+- .engine/reference/decisions/0521-a-write-emits-only-what-the-trees-schema-declares.sysml
+- .engine/reference/decisions/0522-a-record-migrate-tolerates-at-the-door-it-tolerates-through-the-run.sysml
+- .engine/reference/decisions/0523-a-verb-fold-travels-with-migrate-into-the-projects-own-docs.sysml
+- .engine/reference/decisions/0524-an-allocated-name-is-one-namespace-across-packages.sysml
+- .engine/reference/decisions/0525-verdictSurfaceIsTheBriefPage.sysml
+- .engine/reference/decisions/0526-downstreamBatchRoutedAsRecommended.sysml
+- .engine/reference/decisions/0527-projectCritiqueLenses.sysml
+- .engine/reference/decisions/0528-projectCeremonyChain.sysml
+- .engine/reference/decisions/0529-markerEdgesTraversable.sysml
+- .engine/reference/decisions/0530-analysisSuspicion.sysml
+- .engine/reference/decisions/0531-designInputIsAnItemType.sysml
+- .engine/reference/decisions/0532-guardVerbsAreGuardSource.sysml
+- .engine/reference/decisions/0533-verifierReceiptIsRendered.sysml
+- .engine/reference/decisions/0534-authorityQueueListsNeedsAwaitingAcceptance.sysml
+- .engine/reference/decisions/0535-needAcceptanceRowClearsOnlyByAPersonsJudgment.sysml
+- .engine/reference/decisions/0536-decisionSurfacingAssessesNeedAcceptanceRows.sysml
+- .engine/reference/decisions/0537-recorderReportIsReadAgainstTheTreeItDescribes.sysml
+- .engine/reference/decisions/0538-verifierReceiptIsReadAgainstTheLadderThatEnded.sysml
+- .engine/reference/decisions/0539-guardsCatalogueRowNamesItsDispatchingFamily.sysml
+- .engine/reference/decisions/0540-agentHarnessLandscapeSpikeSaved.sysml
+- .engine/reference/decisions/0541-runnerDaemonLandscapeSpikeSaved.sysml
+- .engine/reference/decisions/0542-runnerDirectionPanelSaved.sysml
+- .engine/reference/decisions/0543-runOrchestratorClauseSupersededWhole.sysml
+- .engine/reference/decisions/0544-singleWriterPinLiftedForTheRunKeptForTheGate.sysml
+- .engine/reference/decisions/0545-sliceOneBoundaryIsAScrubbedProfileOrASecondUser.sysml
+- .engine/reference/decisions/0546-sliceOneAgentCredentialIsASeatCopyOrAPooledKey.sysml
+- .engine/reference/decisions/0547-governanceOutputsTheApiCannotProduceAreRefusedOrBlobHarvested.sysml
+- .engine/reference/decisions/0548-runnableCodeStepsRequireAnalysisAndSecretPredicates.sysml
+- .engine/reference/decisions/0549-runnerIsASubsystemUntilADaemonIsChartered.sysml
+- .engine/reference/decisions/0550-briefNoteIsPerAsk.sysml
+- .engine/reference/decisions/0551-asiTemplatesTableCarriesTheNotesRow.sysml
+- .engine/reference/decisions/0552-briefStatesTheDelineatingFacts.sysml
+- .engine/reference/decisions/0553-keelNextIsSeededFromTheHarvest.sysml
+- .engine/reference/decisions/0554-runCredentialIsAnInternalKeyBehindAGate.sysml
+- .engine/reference/decisions/0555-everyStepIsVerifiedByOneOfFourMethods.sysml
+- .engine/docs/guards.md
+- .engine/docs/usage.md
+- .engine/processes/delegated-ceremony.sysml
+- .engine/processes/obligation-review.sysml
+- .engine/processes/project-migration.sysml
+- .engine/processes/stpa-diagram.sysml
+- .engine/rules/guard-constraints.sysml
+- .engine/rules/rules.sysml
+- .engine/schema/codeaudit/codeelement.sysml
+- .engine/schema/core/relationships.sysml
+- .engine/skills/asi-templates/SKILL.md
+- .engine/skills/build/SKILL.md
+- .engine/skills/decision-surfacing/SKILL.md
+- .engine/skills/delegated-ceremony/SKILL.md
+- .engine/skills/delegated-ceremony/registry.sysml
+- .engine/skills/delegated-ceremony/references/check_receipt.py
+- .engine/skills/delegated-ceremony/references/check_report.py
+- .engine/skills/delegated-ceremony/references/fixtures/negative-sprint647-receipt-driven.txt
+- .engine/skills/delegated-ceremony/references/fixtures/negative-sprint703-record-only.txt
+- .engine/skills/delegated-ceremony/references/fixtures/negative-sprint723-seven-owed.txt
+- .engine/skills/delegated-ceremony/references/fixtures/negative-sprint735-one-owed.txt
+- .engine/skills/delegated-ceremony/references/fixtures/negative-sprint741-eight-written.txt
+- .engine/skills/delegated-ceremony/references/fixtures/negative-sprint743-rendered-fail.txt
+- .engine/skills/delegated-ceremony/references/fixtures/positive-rendered-killed-while-ended.txt
+- .engine/skills/delegated-ceremony/references/fixtures/positive-sprint703-retro-recorded-twice.txt
+- .engine/skills/delegated-ceremony/references/fixtures/positive-sprint703-textpatch-write.txt
+- .engine/skills/delegated-ceremony/references/fixtures/positive-sprint723-nothing-written.txt
+- .engine/skills/delegated-ceremony/references/fixtures/positive-sprint723-six-of-seven.txt
+- .engine/skills/delegated-ceremony/references/fixtures/positive-sprint735-refused-citing-owed-writes.txt
+- .engine/skills/delegated-ceremony/references/fixtures/positive-sprint741-landed-write-filed-refused.txt
+- .engine/skills/delegated-ceremony/references/fixtures/positive-sprint743-killed-while-ended.txt
+- .engine/skills/delegated-ceremony/references/fixtures/positive-sprint743-other-run-quoted.txt
+- .engine/skills/delegated-ceremony/references/fixtures/positive-undeclared-marker.txt
+- .engine/skills/delegated-ceremony/references/fixtures/sprint743-touched-receipt.toml
+- .engine/skills/delegated-ceremony/references/fixtures/sprint743-verify-receipt.toml
+- .engine/skills/delegated-ceremony/references/fixtures/sprint743-wait.txt
+- .engine/skills/obligation-review/registry.sysml
+- .engine/skills/project-migration/SKILL.md
+- .engine/skills/sprint-closeout/SKILL.md
+- .engine/skills/sprint-planning/SKILL.md
+- .engine/skills/sprint-review/SKILL.md
+- .engine/skills/sprint-review/registry.sysml
+- .engine/skills/sprint-standup/SKILL.md
+- .engine/skills/stpa-diagram/SKILL.md
+- .engine/skills/test-result/SKILL.md
+- .engine/skills/test-verify/SKILL.md
+- .engine/skills/test-verify/registry.sysml
+- .engine/tools/deck_inbox_record.py
+- .engine/tools/test_deck_e2e.py
+- .engine/views/viewpoint-registry.sysml

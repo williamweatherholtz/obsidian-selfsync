@@ -7,6 +7,8 @@ package ProjectDeliveryS10 {
 
     #CharteredBy dependency from serverFoldNormalisationStory to d0116;
 
+    #Delivers dependency from serverFoldNormalisationStory to serverFoldNormalisation;
+
     part serverFoldNormalisationStory : Story {
         :>> id = "81e0b7ee-2792-4959-8651-695b5ea470f0";
         :>> title = "Sprint 10: the server refuses an NFD twin of an NFC path, existing rows migrated, pinned by tests (3 pts)";

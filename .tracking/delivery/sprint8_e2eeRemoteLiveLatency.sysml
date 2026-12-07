@@ -7,6 +7,8 @@ package ProjectDeliveryS8 {
 
     #CharteredBy dependency from e2eeRemoteLiveLatencyStory to d0096;
 
+    #Delivers dependency from e2eeRemoteLiveLatencyStory to e2eeRemoteLiveLatency;
+
     part e2eeRemoteLiveLatencyStory : Story {
         :>> id = "76e8c090-c2d9-4d21-bf3a-c815067e4a48";
         :>> title = "Sprint 8: the live change latency against the real server named from evidence and fixed or documented, the release waits on it (3 pts)";

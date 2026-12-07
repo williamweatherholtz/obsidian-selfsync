@@ -7,6 +7,8 @@ package ProjectDeliveryS6 {
 
     #CharteredBy dependency from e2eeKdfDefaultStory to d0112;
 
+    #Delivers dependency from e2eeKdfDefaultStory to e2eeKdfDefault;
+
     part e2eeKdfDefaultStory : Story {
         :>> id = "ec76cdd8-9547-4810-bd26-bf091c056d83";
         :>> title = "Sprint 6: the KDF default Decision D0115 recorded and the code, tests and docs set to m_kib=32768, t=3, p=1, with the define flip and release waiting on the owner acceptance (2 pts)";

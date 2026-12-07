@@ -98,7 +98,7 @@ package EngineGuardConstraints {
     constraint def docGuardCount;
     constraint def manifestKeyPortability;
     constraint def controlMapReconciled;
-    constraint def sprintClosure;
+    constraint def sprintClosure;           // guard 55 (D0260); D0515 widens it to the Story's #Delivers targets
     constraint def untrustedRouting;
     constraint def controlDefectRegistry;
     constraint def cliSurfaceDeclared;      // guard 58 (D0271/D0283)
@@ -116,6 +116,10 @@ package EngineGuardConstraints {
     constraint def stepCheckResolves;       // guard 70 (D0434, D0321 option A): a ProcessStep's checkedBy names a guard or declared rule that runs; a ghost or empty name is EHZ5
     constraint def consentScope;            // guard 71 (D0439/issue460): an AUTO-ACCEPTED Decision carries no marker part (from 2026-09-06) and its text names no marker word without NOT A PROCESS CHANGE (from 2026-09-10); earlier hits are history, counted
     constraint def workingTreeEol;          // guard 72 (issue478): every tracked path whose .gitattributes declares eol=lf or eol=crlf holds that ending in the working copy (git ls-files --eol, w/ vs attr/); text=auto and undeclared paths are not judged; suite --touched and land refuse on the same census
+    constraint def cliReference;            // guard 74 (D0471/issue528): every `keel <verb>` a living doc names (processes, skills, docs, contracts, workflows, rules, CLAUDE.md, the output style; in code always, in prose when it carries a flag or a root) is a command this binary dispatches, and after a router or `show` a declared sub-verb or lens; a retired verb names the spelling that exists today
     constraint def directionCited;          // guard 73 (D0463/issue428): a Decision field or task DoD dated on/after 2026-09-12 that quotes the human (their words / the human's words / the human, YYYY-MM-DD, then a quoted span) reaches by DerivedFrom a Statement whose text holds the span verbatim; earlier citing Decisions and undated DoDs (issue513) are history, counted
+    constraint def customHarnessRouted;     // guard 75 (issue542/D0475): every `harness = false` test target of every workspace member is, in every workflow that runs `cargo nextest run`, excluded from nextest and run under `cargo test -p <crate> --test <name>`, and nothing is routed that no manifest declares - the split is DERIVED from the manifests, so a new cucumber binary in any crate fails here before nextest dies at `--list` on ubuntu (CI concluded failure at 1e2ed25 and 593147c on keel-parser's four).
+    constraint def sourceReference;         // guard 76 (D0514/issue591): every `file.rs:N[-M]` citation on the living doc surface names a file under a workspace member's src/ (a bare basename only when one file bears it), a range of its lines, and holds the identifier cited beside it within that range; red names the doc line and the identifier's line today; a root with no Cargo.toml scans nothing
+    constraint def sittingReviewMethod;     // guard 77 (D0510/issue597): a Test named `sittingRev*` or titled a sitting review that carries method = confirmation and is not among the `verification` names present at D0510's introduction commit; the pre-D0510 ones are one counted HISTORY line; an unresolved boundary warns and forwards every match
 
 }
