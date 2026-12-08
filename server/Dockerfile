@@ -1,6 +1,7 @@
 # Single self-hostable binary — the SelfSync sync server.
 # Multi-stage: compile with the Rust toolchain, ship a slim runtime image.
-FROM rust:1-slim AS build
+# Pinned to the toolchain in rust-toolchain.toml (D0118): the server fold must match the clients' Unicode tables.
+FROM rust:1.97.0-slim AS build
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src

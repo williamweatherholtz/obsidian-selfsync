@@ -1,0 +1,10 @@
+# Pinned, not floating (D0118). The server folds every path with Rust `str::to_lowercase`, and every client
+# JS engine must fold identically (tests/fold_fixture.rs, client/test/e2ee/fold.test.ts). Rust moved to
+# Unicode 18 in 1.100 while Node 22 and the Obsidian clients are still on Unicode 17, so a floating
+# `stable` makes the server fold 20 code points the clients do not. Raise this only after the client
+# engines' Unicode version has caught up, regenerating the fixture with FOLD_FIXTURE_WRITE=1.
+# Keep server/Dockerfile's base image on the same version.
+[toolchain]
+channel = "1.97.0"
+components = ["clippy", "llvm-tools-preview"]
+profile = "minimal"
