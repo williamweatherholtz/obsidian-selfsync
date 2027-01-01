@@ -21,4 +21,12 @@ package ProjectIntake20270101 {
         :>> text = "No need to ask - do main.";
         :>> saidBy = "wweatherholtz"; :>> saidAt = "2027-01-01"; :>> channel = StatementChannel::chat;
     }
+
+    part st024 : Statement {
+        :>> id = "8b3b40f6-46fd-42e6-9cb4-24f86734bedc";
+        :>> title = "Keep the coverage floors, accept the other decisions";
+        :>> createdAt = "2027-01-01"; :>> createdBy = "ai";
+        :>> text = "Don't lower the floor, accept all others. Proceed";
+        :>> saidBy = "wweatherholtz"; :>> saidAt = "2027-01-01"; :>> channel = StatementChannel::chat;
+    }
 }
