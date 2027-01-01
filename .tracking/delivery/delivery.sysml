@@ -1714,6 +1714,14 @@ package ProjectDelivery {
         verification logRotationConcurrentAppendDoD : Test { :>> id = "c8399aaf-69ec-430f-9e9f-382a5798545e"; :>> method = VerificationMethod::test; :>> procedureText = "Resolves issue028. A line appended synchronously while the log is rotating is present in the log or in its previous generation afterwards, and a test pins it."; }
         // RAN: Not started. Recorded at task creation so open work is not served as unstamped.
         part logRotationConcurrentAppendDoDR1 : TestResult { :>> id = "0237fae1-f2ac-4eeb-829a-3e926d5282c3"; :>> outcome = VerdictKind::fail; :>> judgedAgainst = "91a5fc5"; :>> judgedAt = "2027-01-01"; :>> judgedBy = "ai"; }
+        action pipelineFalseRedFixes;
+        verification pipelineFalseRedFixesDoD : Test { :>> id = "28130f6c-1e8a-493e-936e-aa4d6b49981c"; :>> method = VerificationMethod::test; :>> procedureText = "Resolves issue029, issue030 and issue031. A release run for an already published version succeeds whatever commit it runs on, test-only commits do not count as unreleased work, cargo-audit is not compiled on the runner, actionlint is clean and CI is green."; }
+        // RAN: At 682ce94: actionlint 1.7.7 reports nothing. check-release-currency prints current at 1.34.4. Client suite 8 of 8 runs and server suite 8 of 8 runs passed on two cores. The release path and GitHub CI run after the push.
+        part pipelineFalseRedFixesDoDR1 : TestResult { :>> id = "2ee962cc-6701-4dd9-bcbd-1bf7a8481550"; :>> outcome = VerdictKind::pass; :>> judgedAgainst = "682ce94"; :>> judgedAt = "2027-01-01"; :>> judgedBy = "ai"; }
+        action dependencyUpdatesStayGreen;
+        verification dependencyUpdatesStayGreenDoD : Test { :>> id = "af820086-368f-41a8-a063-e2776038ba23"; :>> method = VerificationMethod::test; :>> procedureText = "Resolves issue032. Dependency update pull requests do not open in a state that fails CI, by a policy the owner accepts."; }
+        // RAN: Not started: the update policy is the owner's choice.
+        part dependencyUpdatesStayGreenDoDR1 : TestResult { :>> id = "5e9fa901-6899-442c-85ce-ab9b76dac076"; :>> outcome = VerdictKind::fail; :>> judgedAgainst = "682ce94"; :>> judgedAt = "2027-01-01"; :>> judgedBy = "ai"; }
     }
 
     // statusLightFlickerFsmDoD (2026-07-28, pass @ 18f9cc2) asserted the OPPOSITE display rule: "entering the

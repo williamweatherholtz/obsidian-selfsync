@@ -64,8 +64,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
+      # A prebuilt binary: compiling it on the runner fails whenever it needs a newer rustc than the image has.
+      - uses: taiki-e/install-action@3e258e9f8bebcb4a8b78db183a4c155b8469827b # v2.91.15 (cargo-audit)
+        with:
+          tool: cargo-audit
       - name: Audit Rust dependencies for known vulnerabilities
         working-directory: server
         run: cargo audit

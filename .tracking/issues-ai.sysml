@@ -247,4 +247,48 @@ package IssuesAi {
         :>> severity = Severity::Low;
     }
     #Resolves dependency from logRotationConcurrentAppend to issue028;
+
+    part issue029 : Issue {
+        :>> id = "71780a0e-d80e-44ef-a234-c09d776676fe";
+        :>> title = "Release workflow failed on any rerun or manifest edit after a release";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "The tag check ran before the already-published check, so a run on any later commit exited 1 although there was nothing to release.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Medium;
+    }
+    #Resolves dependency from pipelineFalseRedFixes to issue029;
+
+    part issue030 : Issue {
+        :>> id = "264233f6-fb51-485a-8342-c12d4652209e";
+        :>> title = "Daily release check counted test-only commits as unreleased work";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "Tests, perf and test configs under client and server counted as shippable, so a test commit would turn the daily check red after 14 days although no release would differ.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Medium;
+    }
+    #Resolves dependency from pipelineFalseRedFixes to issue030;
+
+    part issue031 : Issue {
+        :>> id = "86df3f2a-327a-42c0-8923-7d821761e61b";
+        :>> title = "cargo-audit was compiled on the runner with an unpinned toolchain";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "cargo install builds the newest cargo-audit, which fails when it needs a newer rustc than the runner has.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Low;
+    }
+    #Resolves dependency from pipelineFalseRedFixes to issue031;
+
+    part issue032 : Issue {
+        :>> id = "207aa1c0-276e-4504-9ec5-f3caadacaf39";
+        :>> title = "Weekly dependency pull requests can fail CI";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "Dependabot opens major-version and toolchain bumps that need code or companion changes. Five of the first fifteen failed. A Rust toolchain bump and the Dockerfile image are proposed separately although they must move together.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Medium;
+    }
+    #Resolves dependency from dependencyUpdatesStayGreen to issue032;
 }
