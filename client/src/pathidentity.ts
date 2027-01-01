@@ -29,13 +29,23 @@ export interface PathFs {
 
 export const EXACT_FS: PathFs = { caseInsensitive: false, normInsensitive: false };
 
+// Code points that gained a lower-case mapping after Unicode 15. Devices and the server run different Unicode
+// versions, so these are never folded, anywhere. Must equal server/src/index_store.rs is_late_case; the fold
+// fixture test checks both.
+const LATE_CASE = /([\u{1C89}\u{A7CB}-\u{A7CC}\u{A7CE}\u{A7D2}\u{A7D4}\u{A7DA}\u{A7DC}-\u{A7DD}\u{A7E2}\u{AB6C}-\u{AB6D}\u{10D50}-\u{10D65}\u{16EA0}-\u{16EB8}\u{1DF40}\u{1DF48}\u{1DF4A}\u{1DF4D}\u{1DF51}\u{1DF68}\u{1DF6A}\u{1DF6C}\u{1DF6E}\u{1DF72}\u{1DF74}\u{1DF76}\u{1DF78}\u{1DF7A}\u{1DF7C}\u{1DF7E}])/u;
+
+/** Lower-case `s` the same way on every Unicode version from 15 on. */
+export function foldCase(s: string): string {
+  return s.split(LATE_CASE).map((part, i) => (i % 2 ? part : part.toLowerCase())).join("");
+}
+
 /**
  * The identity key of `path` on `fs`: two paths are the same file here iff their keys are equal.
  * NFC before lower-casing, so a decomposed accent folds the same way as a composed one.
  */
 export function identityKey(path: string, fs: PathFs): string {
   const n = fs.normInsensitive ? path.normalize("NFC") : path;
-  return fs.caseInsensitive ? n.toLowerCase() : n;
+  return fs.caseInsensitive ? foldCase(n) : n;
 }
 
 export function sameFile(a: string, b: string, fs: PathFs): boolean {

@@ -1,7 +1,7 @@
 // File identity for an encrypted vault (D0101, spec §4.3). Two identities: FileMeta.hash is sha256 of the
 // frame stream, which the server verifies. cid is HMAC(k_id, u32le(len f) || f || pt) with f the
 // case-folded path, which only clients compute and verify on every pull. f folds by case only, never
-// by normalisation, so one f names one server row (the server's fold is Rust to_lowercase).
+// by normalisation, so one f names one server row (the server folds the same way, pathidentity.foldCase).
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { identityKey } from "../pathidentity";
@@ -9,7 +9,7 @@ import { hex, u32le, utf8 } from "./bytes";
 
 const CID_FS = { caseInsensitive: true, normInsensitive: false } as const;
 
-/** The server's path identity: lowercase, no normalisation. */
+/** The server's path identity: foldCase, no normalisation. */
 export function foldPath(path: string): string {
   return identityKey(path, CID_FS);
 }

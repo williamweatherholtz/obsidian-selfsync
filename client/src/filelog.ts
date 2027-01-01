@@ -42,6 +42,7 @@ export class FileLog {
   private bytes = 0;
   private seq = 0;
   private broken = false; // one failure disables the log rather than logging about logging, forever
+  private rotating = false;
 
   constructor(
     private readonly fs: LogAdapter,
@@ -74,7 +75,7 @@ export class FileLog {
     const n = ++this.seq;
     const stamp = new Date().toISOString();
     const text = `${stamp} #${n} ${TAG[level]} ${msg}\n`;
-    if (this.syncAppend) {
+    if (this.syncAppend && !this.rotating) {
       // Synchronous path: on disk BEFORE this call returns, so a freeze in the very next statement still
       // leaves the line behind. This is the lesson of the first captured hang — the log ended mid-session
       // with no marker at all, because the async append was still queued when the thread stopped turning.
@@ -132,10 +133,13 @@ export class FileLog {
     // The adapter's read is not in LogAdapter because nothing else needs it.
     const anyFs = this.fs as unknown as { read?: (p: string) => Promise<string> };
     if (!anyFs.read) return false;
+    // Lines logged meanwhile queue behind this rotation; written at once they would be truncated unread.
+    this.rotating = true;
     try {
       await this.fs.write(`${this.path}.1`, await anyFs.read(this.path));
       await this.fs.write(this.path, "");
       return true;
     } catch { return false; }
+    finally { this.rotating = false; }
   }
 }

@@ -38,6 +38,25 @@ describe("a sign-in does not outlive a server change", () => {
 });
 
 describe("a synchronously appended log still rotates", () => {
+  it("keeps a line logged while it is rotating", async () => {
+    const files = new Map<string, string>([["l", "x".repeat(FILE_LOG_MAX_BYTES)]]);
+    let log: FileLog;
+    let during = true;
+    const fs = {
+      append: async (p: string, d: string) => void files.set(p, (files.get(p) ?? "") + d),
+      write: async (p: string, d: string) => void files.set(p, d),
+      read: async (p: string) => { const v = files.get(p)!; if (during) { during = false; log.info("during"); } return v; },
+      exists: async (p: string) => files.has(p),
+      stat: async (p: string) => (files.has(p) ? { size: files.get(p)!.length } : null),
+      remove: async (p: string) => void files.delete(p),
+    };
+    log = new FileLog(fs, "l", "info", (t) => void files.set("l", files.get("l")! + t));
+    log.info("one");
+    await log.flush();
+    await log.flush();
+    expect(files.get("l")! + files.get("l.1")!).toContain("INF during");
+  });
+
   it("moves a full log to .1", async () => {
     const files = new Map<string, string>([["l", "x".repeat(FILE_LOG_MAX_BYTES)]]);
     const fs = {

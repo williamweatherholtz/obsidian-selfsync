@@ -22,12 +22,31 @@ use std::sync::Mutex;
 use unicode_normalization::UnicodeNormalization;
 
 /// The ONE server fold: what "the same file" means for the index key (D0116, issue006). NFC-normalise the
-/// path, then full-Unicode to_lowercase. Every site that folds a path — insert_file, colliding_key, the
+/// path, then lower-case with fold_case. Every site that folds a path — insert_file, colliding_key, the
 /// migration backfill and the reindex collision scan — calls this, so the write path, the guard and the
 /// migration can never drift (the ASCII-only backfill defect was exactly such a drift). NFC before case is
 /// the rule macOS and iOS apply, so the server refuses the state those devices cannot hold.
 pub fn fold_key(path: &str) -> String {
-    path.nfc().collect::<String>().to_lowercase()
+    fold_case(&path.nfc().collect::<String>())
+}
+
+/// Code points that gained a lower-case mapping after Unicode 15. Devices and the server run different Unicode
+/// versions, so these are never folded, anywhere. Must equal client/src/pathidentity.ts LATE_CASE.
+fn is_late_case(c: char) -> bool {
+    matches!(c, '\u{1C89}' | '\u{A7CB}'..='\u{A7CC}' | '\u{A7CE}' | '\u{A7D2}' | '\u{A7D4}' | '\u{A7DA}' | '\u{A7DC}'..='\u{A7DD}' | '\u{A7E2}' | '\u{AB6C}'..='\u{AB6D}' | '\u{10D50}'..='\u{10D65}' | '\u{16EA0}'..='\u{16EB8}' | '\u{1DF40}' | '\u{1DF48}' | '\u{1DF4A}' | '\u{1DF4D}' | '\u{1DF51}' | '\u{1DF68}' | '\u{1DF6A}' | '\u{1DF6C}' | '\u{1DF6E}' | '\u{1DF72}' | '\u{1DF74}' | '\u{1DF76}' | '\u{1DF78}' | '\u{1DF7A}' | '\u{1DF7C}' | '\u{1DF7E}')
+}
+
+/// Lower-case `s` the same way on every Unicode version from 15 on (issue021).
+pub fn fold_case(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut start = 0;
+    for (i, c) in s.char_indices().filter(|&(_, c)| is_late_case(c)) {
+        out.push_str(&s[start..i].to_lowercase());
+        out.push(c);
+        start = i + c.len_utf8();
+    }
+    out.push_str(&s[start..].to_lowercase());
+    out
 }
 
 fn io<E: std::fmt::Display>(e: E) -> std::io::Error {

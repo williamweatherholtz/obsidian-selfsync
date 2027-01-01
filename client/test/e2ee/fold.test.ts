@@ -20,7 +20,7 @@ describe("E1 (7) fold fixture", () => {
       // An engine on an older Unicode version than the server toolchain cannot fold a code point it does not
       // know yet (Rust 1.100 is Unicode 18). Agreement is asserted for the code points this engine assigns.
       if (!assigned.test(s)) continue;
-      if (s.toLowerCase() !== expected) bad.push(cp.toString(16));
+      if (foldPath(s) !== expected) bad.push(cp.toString(16));
     }
     expect(bad).toEqual([]);
     expect(Object.keys(map).length).toBeGreaterThan(1000);

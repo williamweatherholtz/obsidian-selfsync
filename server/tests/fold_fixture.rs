@@ -9,6 +9,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use selfsync_server::index_store::fold_case;
+
 const STRINGS: &[&str] = &[
     "ΟΔΥΣΣΕΥΣ",         // final sigma: the last Σ folds to ς, the inner one to σ
     "ΟΔΥΣΣΕΥΣ.md",      // no final sigma: "." is case-ignorable and "m" is cased, so the last Σ folds to σ
@@ -19,18 +21,19 @@ const STRINGS: &[&str] = &[
     "STRASSE ẞ.md",     // capital sharp s U+1E9E
     "Ⅻ ⒈ Ⓐ.md",         // Roman numeral, circled letter: folded, circled digit: not
     "ﬀ ﬁ.md",            // ligatures have no lowercase mapping
+    "A\u{a7cb}B\u{16ea0}.md", // mapped only after Unicode 15: left as written
 ];
 
 fn generate() -> String {
     let mut map: BTreeMap<String, String> = BTreeMap::new();
     for cp in 0u32..0x110000 {
         let Some(c) = char::from_u32(cp) else { continue };
-        let lower: String = c.to_lowercase().collect();
+        let lower = fold_case(&c.to_string());
         if lower != c.to_string() {
             map.insert(format!("{cp:x}"), lower);
         }
     }
-    let strings: Vec<[String; 2]> = STRINGS.iter().map(|s| [s.to_string(), s.to_lowercase()]).collect();
+    let strings: Vec<[String; 2]> = STRINGS.iter().map(|s| [s.to_string(), fold_case(s)]).collect();
     let v = char::UNICODE_VERSION;
     let doc = serde_json::json!({
         "generator": "server/tests/fold_fixture.rs",
@@ -59,7 +62,8 @@ fn fold_fixture_matches_rust_to_lowercase() {
     let committed = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
     assert!(
         committed == text,
-        "fold-fixture.json differs from Rust to_lowercase on this toolchain. \
+        "fold-fixture.json differs from fold_case on this toolchain. A newer Unicode version adds its new code \
+         points to is_late_case and LATE_CASE. For any other change: \
          Regenerate with FOLD_FIXTURE_WRITE=1 cargo test --test fold_fixture, then rerun the client fold test."
     );
 }
