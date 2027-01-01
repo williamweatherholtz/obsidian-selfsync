@@ -6,6 +6,7 @@ package ProjectDeliveryS6 {
     private import EngineRelationships::*;
 
     #CharteredBy dependency from e2eeKdfDefaultStory to d0112;
+    #Delivers dependency from e2eeKdfDefaultStory to e2eeKdfDefault;
 
     part e2eeKdfDefaultStory : Story {
         :>> id = "ec76cdd8-9547-4810-bd26-bf091c056d83";

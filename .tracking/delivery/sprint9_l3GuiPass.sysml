@@ -6,6 +6,7 @@ package ProjectDeliveryS9 {
     private import EngineRelationships::*;
 
     #CharteredBy dependency from l3GuiPassStory to d0004;
+    #Delivers dependency from l3GuiPassStory to l3GuiPass;
 
     part l3GuiPassStory : Story {
         :>> id = "9c5fe8b6-6739-4ea8-be6f-137161228382";

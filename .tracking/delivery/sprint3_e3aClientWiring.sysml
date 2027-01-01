@@ -6,6 +6,7 @@ package ProjectDeliveryS3 {
     private import EngineRelationships::*;
 
     #CharteredBy dependency from e3aClientWiringStory to d0096;
+    #Delivers dependency from e3aClientWiringStory to e2eeClientWiring;
 
     part e3aClientWiringStory : Story {
         :>> id = "111320c3-ba58-4197-9bfe-ea053291f0d5";

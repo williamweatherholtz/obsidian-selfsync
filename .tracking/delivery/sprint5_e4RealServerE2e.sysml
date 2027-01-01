@@ -6,6 +6,7 @@ package ProjectDeliveryS5 {
     private import EngineRelationships::*;
 
     #CharteredBy dependency from e4RealServerE2eStory to d0096;
+    #Delivers dependency from e4RealServerE2eStory to e2eeRealServerE2e;
 
     part e4RealServerE2eStory : Story {
         :>> id = "083a1611-8efd-4aa4-b3e8-c0aa10936a64";

@@ -6,6 +6,7 @@ package ProjectDeliveryS1 {
     private import EngineRelationships::*;
 
     #CharteredBy dependency from e1CryptoCoreStory to d0096;
+    #Delivers dependency from e1CryptoCoreStory to e2eeCryptoCore;
 
     part e1CryptoCoreStory : Story {
         :>> id = "4d0b332a-5681-4dca-889d-d71c7b848974";

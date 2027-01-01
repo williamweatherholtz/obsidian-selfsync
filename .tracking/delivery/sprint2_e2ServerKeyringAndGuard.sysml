@@ -6,6 +6,7 @@ package ProjectDeliveryS2 {
     private import EngineRelationships::*;
 
     #CharteredBy dependency from e2ServerKeyringAndGuardStory to d0096;
+    #Delivers dependency from e2ServerKeyringAndGuardStory to e2eeServerKeyringAndGuard;
 
     part e2ServerKeyringAndGuardStory : Story {
         :>> id = "57a14db5-3323-490b-b32e-b1f586b9931a";

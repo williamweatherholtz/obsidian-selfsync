@@ -31,7 +31,12 @@ keel show authority-queue .
 ```
 
 Each `decisionAcceptance` row carries the id, the `shortName` of what it is about, and how long it
-has waited. **This is the assessment.** Do not re-derive it, do not estimate it, do not carry it
+has waited. Beside them, each `needAcceptance` row (D0534) is a Need no `method=confirmation` Test
+with a passing result judged by a Person reaches through `#Verify`: its `note` names the Test whose
+word is still owed, or says `no acceptance test` when nobody has asked. A Need's ask goes on the
+page the same way a Decision's does - the Need's text quoted, what accepting it charters (the
+requirements and Decisions that may then derive from it) - grouped by set, since one Test usually
+accepts a set. **This is the assessment.** Do not re-derive it, do not estimate it, do not carry it
 between turns in your head.
 
 ### 2. The state test — this is what makes silence honest
@@ -42,7 +47,7 @@ and when).
 | Result | What this process does |
 |---|---|
 | Same set | **Nothing.** No page, no link, no sentence about decisions. |
-| Changed — added, answered, or withdrawn, and at least one still waits | Continue to step 3. |
+| Changed — added, answered, or withdrawn, and at least one still waits | Continue to step 3. A `needAcceptance` row entering or leaving is a change like any other. |
 | Changed to EMPTY — the last ask was answered | **Nothing** (D0380, their words: *"do not republish when the queue is empty"*). The last page stands, the toml keeps its ids, and the next publish is the next ask. |
 
 Silence is a *computed state*, not forgetfulness: it means the published page already says
@@ -109,33 +114,6 @@ the work. Once. A reader who has seen the link still has it next turn.
 
 An item leaves the page two ways: they answer it, or **I state that I am withdrawing it**. One that
 quietly stops being mentioned was decided by default, by me, invisibly.
-
-## Finding dispositions when the owner is away from the console (D0093)
-
-The `findingDisposition` rows of the authority queue are D0092 judgments, not acceptances, and the
-brief cannot itemise them (208 rows do not fit a 450-word tab). Locally they are the console deck
-(`keel serve .`). When the owner is not at that machine — their words, 2026-09-13: *"I'm not local,
-so can't use keel serve"* — the surface is the **disposition ledger**:
-
-```
-python docs/decision-page/dispositions.py        # docs/decision-page/dispositions.html + dispositions.json, from the tree
-```
-
-It groups every undispositioned ≥ Medium finding by what its `#Resolves` resolver has already done
-(fix shipped / mooted by an accepted Decision / resolver still open), offers act / accept-risk / dismiss
-per row and per whole group, and **writes nothing**: it composes a plain-text digest (tree, actor,
-each verdict's ids with control totals, optional notes) the owner copies and pastes into the chat.
-Then:
-
-```
-python docs/decision-page/record_dispositions.py DIGEST.txt --date YYYY-MM-DD [--dry-run]
-```
-
-records the digest verbatim as a Statement (D0216), refuses any id the lens does not list as pending
-or any count that does not balance, and writes each disposition through `keel record review --batch`
-citing the statement. Same state test as the page: republish the ledger at its own Artifact path only
-when the pending set changed and is non-empty; a row the digest does not name stays open — never
-synthesise a disposition from a blanket phrase (render skill anti-pattern 5).
 
 ## Stated residuals
 

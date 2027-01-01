@@ -6,6 +6,7 @@ package ProjectDeliveryS10 {
     private import EngineRelationships::*;
 
     #CharteredBy dependency from serverFoldNormalisationStory to d0116;
+    #Delivers dependency from serverFoldNormalisationStory to serverFoldNormalisation;
 
     part serverFoldNormalisationStory : Story {
         :>> id = "81e0b7ee-2792-4959-8651-695b5ea470f0";

@@ -6,6 +6,7 @@ package ProjectDeliveryS4 {
     private import EngineRelationships::*;
 
     #CharteredBy dependency from e3bClientFlowsStory to d0096;
+    #Delivers dependency from e3bClientFlowsStory to e2eeClientFlows;
 
     part e3bClientFlowsStory : Story {
         :>> id = "9b58461f-673d-4525-a925-570437fd47b4";
