@@ -203,4 +203,48 @@ package IssuesAi {
         :>> severity = Severity::High;
     }
     #Resolves dependency from engineResyncPreservesProject to issue024;
+
+    part issue025 : Issue {
+        :>> id = "81c9470b-da5e-4527-988b-04097288cd56";
+        :>> title = "Setup wizard sent one server's session token to a different server";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "After signing in, typing another server URL or pasting a share link left the wizard signed in. Start syncing then saved and sent the old server's token with the new URL. The sign-in is now dropped when the server changes.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::High;
+    }
+    #Resolves dependency from coverageFloorAndDefects to issue025;
+
+    part issue026 : Issue {
+        :>> id = "18a4c7d5-6529-4b6e-bca8-b52a1c9b7276";
+        :>> title = "Debug log never rotated on synchronous appends and rotation could discard content";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "The synchronous append path skipped rotation, so the log grew without limit on desktop. The adapter path truncated the log even when copying it to the previous generation had failed.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Medium;
+    }
+    #Resolves dependency from coverageFloorAndDefects to issue026;
+
+    part issue027 : Issue {
+        :>> id = "e0b31d16-1f70-4382-87a9-b2d603a69d84";
+        :>> title = "Client reported success or showed nothing when copy, share, mount or recipe actions failed";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "Found while covering the floors: copy actions reported success without a clipboard, a recipe that failed to load left a blank pane, a failed mount save was silent, a revoked share's reason was overwritten by a generic one, shared read-write mounts could lose the direction toggle, the wizard Mode dropdown did not relabel its button, and two counts were grammatically wrong.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Medium;
+    }
+    #Resolves dependency from coverageFloorAndDefects to issue027;
+
+    part issue028 : Issue {
+        :>> id = "b3c9b3e5-037a-4c81-87b8-797bf6174366";
+        :>> title = "A log line appended during rotation can be lost";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "Rotation reads the log, writes the previous generation and then truncates, with an await between each. A synchronous append in that interval is truncated without having been copied.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Low;
+    }
+    #Resolves dependency from logRotationConcurrentAppend to issue028;
 }

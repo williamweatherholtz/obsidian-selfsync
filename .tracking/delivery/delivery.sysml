@@ -1702,6 +1702,14 @@ package ProjectDelivery {
         verification engineResyncPreservesProjectDoD : Test { :>> id = "bf9b810e-3550-4f2a-85ec-cf9a943c49a5"; :>> method = VerificationMethod::test; :>> procedureText = "Resolves issue024. After an engine resync, a project-authored schema, gate contract or skill section is preserved or a gate fails naming the loss, without a person remembering to run a restore script."; }
         // RAN: Not started. Recorded at task creation so open work is not served as unstamped.
         part engineResyncPreservesProjectDoDR1 : TestResult { :>> id = "e5a70b02-9ca3-4e6c-9793-f35afef8cc4f"; :>> outcome = VerdictKind::fail; :>> judgedAgainst = "fa3a4fd"; :>> judgedAt = "2027-01-01"; :>> judgedBy = "ai"; }
+        action coverageFloorAndDefects;
+        verification coverageFloorAndDefectsDoD : Test { :>> id = "d189a568-a85f-4598-87cc-689c2f81f958"; :>> method = VerificationMethod::test; :>> procedureText = "Resolves issue025, issue026 and issue027. The client suite passes with no coverage floor below the values in force before d0117, each defect has a test that fails without its fix, and tsc, both builds and the real-server specs pass."; }
+        // RAN: At 91a5fc5: npm run test:cov with SELFSYNC_REQUIRE_E2E=1: 97 files passed, 2 skipped, 1733 tests passed, 3 skipped. Lines 97.45, statements 96.13, branches 94.81, functions 93.70 percent, the same under Node 26. tsc and tsc e2e exit 0. Not run: GitHub CI at this commit, real-Obsidian e2e, a device.
+        part coverageFloorAndDefectsDoDR1 : TestResult { :>> id = "6a59a683-f78b-40a4-8803-62f97629bcc9"; :>> outcome = VerdictKind::pass; :>> judgedAgainst = "91a5fc5"; :>> judgedAt = "2027-01-01"; :>> judgedBy = "ai"; }
+        action logRotationConcurrentAppend;
+        verification logRotationConcurrentAppendDoD : Test { :>> id = "c8399aaf-69ec-430f-9e9f-382a5798545e"; :>> method = VerificationMethod::test; :>> procedureText = "Resolves issue028. A line appended synchronously while the log is rotating is present in the log or in its previous generation afterwards, and a test pins it."; }
+        // RAN: Not started. Recorded at task creation so open work is not served as unstamped.
+        part logRotationConcurrentAppendDoDR1 : TestResult { :>> id = "0237fae1-f2ac-4eeb-829a-3e926d5282c3"; :>> outcome = VerdictKind::fail; :>> judgedAgainst = "91a5fc5"; :>> judgedAt = "2027-01-01"; :>> judgedBy = "ai"; }
     }
 
     // statusLightFlickerFsmDoD (2026-07-28, pass @ 18f9cc2) asserted the OPPOSITE display rule: "entering the
