@@ -25,12 +25,16 @@ export class RecipeImportModal extends Modal {
 
   async onOpen(): Promise<void> {
     this.titleEl.setText("Import a composition recipe");
-    if (this.initial && this.host.settings.username) { await this.review(this.initial); return; }
+    if (this.initial && this.host.settings.username) {
+      try { await this.review(this.initial); }
+      catch (e) { this.paste(e instanceof Error ? e.message : String(e)); }
+      return;
+    }
     this.paste();
   }
 
   // Step 1 — paste. A recipe is a copyable string someone sent you; you review before anything is applied.
-  private paste(): void {
+  private paste(error = ""): void {
     const c = this.contentEl; c.empty();
     c.createEl("p", { text: "Paste a composition recipe someone shared with you. It lists which folders to bring in from which vaults — no logins or settings. You'll review each one before anything is added.", attr: { style: "font-size:13px;margin-bottom:10px;" } });
     if (!this.host.settings.username) {
@@ -41,15 +45,17 @@ export class RecipeImportModal extends Modal {
     let text = "";
     new Setting(c).setName("Recipe").setDesc("Starts with selfsync-recipe://")
       .addTextArea((t) => { t.setPlaceholder("selfsync-recipe://import?…").onChange((v) => { text = v; }); t.inputEl.rows = 3; t.inputEl.style.width = "100%"; });
-    const errEl = c.createEl("p", { attr: { style: "font-size:12px;color:var(--text-error);min-height:1em;" } });
+    const errEl = c.createEl("p", { text: error, attr: { style: "font-size:12px;color:var(--text-error);min-height:1em;" } });
     new Setting(c)
       .addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
       .addButton((b) => b.setButtonText("Review recipe").setCta().onClick(() => { errEl.setText(""); void this.review(text).catch((e) => errEl.setText(e instanceof Error ? e.message : String(e))); }));
   }
 
   // Step 2 — review + apply. Parses (may throw, surfaced by the caller), fetches my grants, plans each entry.
+  // Everything that can throw runs before the pane is emptied, so the caller's error has somewhere to show.
   private async review(raw: string): Promise<void> {
     const parsed = parseCompositionRecipe(raw); // throws a human message on a bad/empty recipe
+    const myServer = this.host.settings.serverUrl ? normalizeServer(this.host.settings.serverUrl) : "";
     const c = this.contentEl; c.empty();
     const loading = c.createEl("p", { text: "Checking which vaults you can access…", attr: { style: "font-size:13px;opacity:.75;" } });
 
@@ -60,7 +66,6 @@ export class RecipeImportModal extends Modal {
     loading.remove();
     if (grantsUnknown) c.createEl("p", { text: "⚠ Couldn't check which vaults you can access — you may be offline. Shared sources are shown as unavailable until you reconnect and reopen this recipe.", attr: { style: "font-size:12px;color:var(--text-warning);margin:0 0 8px;" } });
 
-    const myServer = this.host.settings.serverUrl ? normalizeServer(this.host.settings.serverUrl) : "";
     const plan = planRecipeImport(parsed.mounts, {
       myAccount: this.host.settings.username,
       primary: { owner: this.host.settings.vaultOwner ?? "", vaultId: this.host.settings.vaultId ?? "" },

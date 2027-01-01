@@ -1,5 +1,6 @@
 import { App, Modal, Notice, Setting } from "obsidian";
 import qrcode from "qrcode-generator";
+import { copyText } from "./clipboard";
 
 // "Add a device" modal: renders the selfsync:// setup link as a scannable QR plus a
 // copyable text field. The QR/text carry server + username only — never the password
@@ -27,10 +28,11 @@ export class DeviceLinkModal extends Modal {
     field.setAttribute("style", "width:100%;font-family:var(--font-monospace);font-size:12px;");
 
     new Setting(c).addButton((b) => b.setButtonText("Copy link").setCta().onClick(() => {
-      navigator.clipboard?.writeText(this.link).then(
-        () => new Notice("SelfSync: link copied"),
-        () => field.select(),
-      );
+      void copyText(this.link).then((copied) => {
+        if (copied) { new Notice("SelfSync: link copied"); return; }
+        field.select();
+        new Notice("SelfSync: couldn't copy — the link is selected, copy it manually");
+      });
     }));
 
     c.createEl("p", { text: "The link contains the server address and your username — but not your password." })

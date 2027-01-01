@@ -36,14 +36,13 @@ export default defineConfig({
       exclude: ["src/**/*.d.ts"],
       reporter: ["text-summary", "json-summary", "html"],
       reportsDirectory: "./coverage",
-      // FLOORS (D0118). coverage-v8 5 counts differently from 3.x (same tests, same code: branches
-      // 87.06% -> 70.05%), so the floors were re-baselined on its scale: lines 78.96, statements 74.29,
-      // branches 70.05, functions 70.96. Ratchet UPWARD only; never lower a floor to pass a red run.
+      // FLOORS, ratcheted UPWARD only; never lower one to pass a red run. coverage-v8 5 counts branches
+      // more strictly than 3.x; D0118 proposed lowering the floors for that and the owner rejected it.
       thresholds: {
-        lines: 78,
-        functions: 70,
-        branches: 69,
-        statements: 73,
+        lines: 97,
+        functions: 93,
+        branches: 94,
+        statements: 96,
       },
     },
   },

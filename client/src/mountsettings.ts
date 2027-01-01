@@ -3,7 +3,7 @@
 // source, why Save is disabled, how a mount reads) is unit-testable without Obsidian, and the modal is thin
 // glue. Human-factors driven: default PULL (safe), SYNC gated on write permission + an explicit warning, the
 // primary vault excluded as a source, live validation feedback, data-only stated up front.
-import { App, Modal, Setting } from "obsidian";
+import { App, Modal, Notice, Setting } from "obsidian";
 import { Mount, MountDirection, validateMounts, normMountFolder } from "./mounts";
 import { MountState } from "./mountfsm";
 import { SharedVaultRef } from "./transport";
@@ -193,7 +193,11 @@ export class MountEditModal extends Modal {
         if (validateMountDraft(m, others)) return; // guarded — button is disabled while invalid, this is belt-and-suspenders
         this.saved = true; addBtn.setDisabled(true); // claim the submit BEFORE the await so a second click no-ops
         try { await this.host.addMount(m); }
-        catch (e) { this.saved = false; addBtn.setDisabled(false); throw e; } // persist failed → let the user retry (no spurious onDone: still not closed)
+        catch (e) { // persist failed → say why and let the user retry (no spurious onDone: still not closed)
+          this.saved = false; addBtn.setDisabled(false);
+          new Notice(`SelfSync: couldn't add the mount — ${e instanceof Error ? e.message : String(e)}`);
+          return;
+        }
         this.close();
       }); });
 

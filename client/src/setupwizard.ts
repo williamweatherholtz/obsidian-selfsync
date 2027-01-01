@@ -20,6 +20,7 @@ export class SetupWizardModal extends Modal {
   // When set (opened from a share link), the wizard is in REDEEM mode: the server is fixed by the link
   // and the goal is to sign in + redeem it, not pick/create a vault. See finishRedeem().
   private pendingShareLink = "";
+  private sessionServer?: string; // the server the current sign-in was made against
 
   constructor(app: App, private plugin: SelfSyncPlugin, opts: { shareLink?: string } = {}) {
     super(app);
@@ -43,6 +44,14 @@ export class SetupWizardModal extends Modal {
   }
 
   onOpen() { this.render(); }
+
+  // A sign-in belongs to one server. Once the URL differs (typed, or from a pasted link) it is dropped,
+  // so the old server's token is never sent to the new one.
+  private dropStaleSession(): boolean {
+    if (!this.s.loggedIn || this.sessionServer === undefined || this.s.server === this.sessionServer) return false;
+    this.s.loggedIn = false; this.s.vaults = []; this.s.password = ""; this.token = "";
+    return true;
+  }
   onClose() { this.contentEl.empty(); }
 
   // Re-rendered on button actions (Test / Log in / Sign out); text fields update state via onChange
@@ -50,6 +59,7 @@ export class SetupWizardModal extends Modal {
   // focus on the field the user should fill next and wire Enter to advance — so keyboard flow is
   // top-to-bottom and a re-render never strands focus (which read as tab order being "all over").
   private render() {
+    this.dropStaleSession();
     const c = this.contentEl; c.empty();
     const redeeming = Boolean(this.pendingShareLink);
     this.titleEl.setText(redeeming ? "Get access to a shared vault" : "Set up SelfSync");
@@ -98,7 +108,7 @@ export class SetupWizardModal extends Modal {
       }
       new Setting(c).setName("Mode")
         .addDropdown((dd) => dd.addOption("login", "Log in").addOption("register", "Create account")
-          .setValue(this.s.mode).onChange((v) => { this.s.mode = v as "login" | "register"; }));
+          .setValue(this.s.mode).onChange((v) => { this.s.mode = v as "login" | "register"; this.render(); }));
       new Setting(c).setName("Username").addText((t) => { usernameInput = t.inputEl; t.setValue(this.s.username).onChange((v) => { this.s.username = v.trim().toLowerCase(); if (t.inputEl.value !== this.s.username) t.inputEl.value = this.s.username; }); }); // lowercase + echo back: the server canonicalizes usernames (issueUsernameNotCanonicalized)
       new Setting(c).setName("Password").addText((t) => { passwordInput = t.inputEl; t.inputEl.type = "password"; t.setValue(this.s.password).onChange((v) => { this.s.password = v; }); });
       new Setting(c).addButton((b) => b.setButtonText(
@@ -167,6 +177,8 @@ export class SetupWizardModal extends Modal {
             this.s.server = link.server;
             if (link.e2ee) this.plugin.setExpectedVaultId(link.vid);
             this.s.serverOk = false; this.serverMsg = "";
+            // Sign out: the session and password belong to the previous server, never to the link's.
+            this.s.loggedIn = false; this.s.vaults = []; this.s.password = "";
             this.render();
           } catch (e: any) { new Notice(`SelfSync: ${e?.message ?? e}`); }
           return;
@@ -277,6 +289,7 @@ export class SetupWizardModal extends Modal {
     // Keep a vault pre-selected from a setup link if the account actually has it; else default to the first.
     this.s.chosenVault = this.s.vaults.includes(this.s.chosenVault) ? this.s.chosenVault : (this.s.vaults[0] ?? this.s.chosenVault);
     this.s.loggedIn = true;
+    this.sessionServer = this.s.server;
     this.s.serverOk = true; this.serverMsg = "Reachable ✓"; // a successful login proves reachability
     this.render();
   }
@@ -341,6 +354,7 @@ export class SetupWizardModal extends Modal {
   }
 
   private async finish() {
+    if (this.dropStaleSession()) { new Notice("SelfSync: the server changed — sign in again"); this.render(); return; }
     if (!this.s.loggedIn) { new Notice("SelfSync: log in first, then choose a vault"); return; }
     try {
       let vault = this.s.chosenVault;

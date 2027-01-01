@@ -78,7 +78,11 @@ export class FileLog {
       // Synchronous path: on disk BEFORE this call returns, so a freeze in the very next statement still
       // leaves the line behind. This is the lesson of the first captured hang — the log ended mid-session
       // with no marker at all, because the async append was still queued when the thread stopped turning.
-      try { this.syncAppend(text); return; } catch { /* fall through to the adapter */ }
+      try {
+        this.syncAppend(text);
+        this.tail = this.tail.then(() => this.rotateIfFull(text.length)).catch(() => undefined);
+        return;
+      } catch { /* fall through to the adapter */ }
     }
     this.tail = this.tail.then(() => this.appendChecked(text)).catch(() => { this.broken = true; });
   }
@@ -101,30 +105,37 @@ export class FileLog {
     };
   }
 
+  // After a synchronous append, which is already on disk and so included in a fresh stat.
+  private async rotateIfFull(appended: number): Promise<void> {
+    if (this.bytes === 0) this.bytes = (await this.fs.stat(this.path).catch(() => null))?.size ?? appended;
+    else this.bytes += appended;
+    if (this.bytes > FILE_LOG_MAX_BYTES && await this.rotate()) this.bytes = 0;
+  }
+
   private async appendChecked(text: string): Promise<void> {
     if (this.bytes === 0) {
       // First write of the session: learn the current size so a long-lived file still rotates.
       const st = await this.fs.stat(this.path).catch(() => null);
       this.bytes = st?.size ?? 0;
     }
-    if (this.bytes + text.length > FILE_LOG_MAX_BYTES) {
-      // Keep exactly one previous generation: the hang we are chasing is recent, and an unbounded log in
-      // the vault would be its own problem.
-      const prev = `${this.path}.1`;
-      if (await this.fs.exists(prev).catch(() => false)) await this.fs.remove(prev).catch(() => undefined);
-      await this.fs.write(prev, "").catch(() => undefined); // touch, then move by copy-free rewrite below
-      const rotated = await this.readAll();
-      await this.fs.write(prev, rotated).catch(() => undefined);
-      await this.fs.write(this.path, "").catch(() => undefined);
-      this.bytes = 0;
-    }
+    // A failed rotation keeps appending and is retried by the next line.
+    if (this.bytes + text.length > FILE_LOG_MAX_BYTES && await this.rotate()) this.bytes = 0;
     await this.fs.append(this.path, text);
     this.bytes += text.length;
   }
 
-  private async readAll(): Promise<string> {
-    // Only used on rotation; the adapter's read is not in LogAdapter because nothing else needs it.
+  /**
+   * Keep exactly one previous generation: the hang we are chasing is recent, and an unbounded log in the vault
+   * would be its own problem. The log is truncated only after its content is safely in `.1`.
+   */
+  private async rotate(): Promise<boolean> {
+    // The adapter's read is not in LogAdapter because nothing else needs it.
     const anyFs = this.fs as unknown as { read?: (p: string) => Promise<string> };
-    return anyFs.read ? await anyFs.read(this.path).catch(() => "") : "";
+    if (!anyFs.read) return false;
+    try {
+      await this.fs.write(`${this.path}.1`, await anyFs.read(this.path));
+      await this.fs.write(this.path, "");
+      return true;
+    } catch { return false; }
   }
 }

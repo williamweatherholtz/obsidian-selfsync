@@ -1,6 +1,7 @@
 import { App, PluginSettingTab, Setting, SettingGroup, Notice, Platform, AbstractInputSuggest, ExtraButtonComponent, ButtonComponent, setIcon } from "obsidian";
 import { gateButtons, type BusyGate } from "./busygate";
 import type SelfSyncPlugin from "./main";
+import { copyText } from "./clipboard";
 import { addExcluded, removeExcluded, matchFolders } from "./excludedFolders";
 
 // Folder-path autocomplete for the excluded-folders input: a thin adapter over the pure matchFolders,
@@ -249,15 +250,16 @@ export class SelfSyncSettingTab extends PluginSettingTab {
   constructor(app: App, private plugin: SelfSyncPlugin) { super(app, plugin); }
   // issueMountSharedDirectionToggle: the set of SHARED sources ("owner/vaultId") the user holds a read-WRITE
   // grant on — so the in-row Pull<->Sync direction toggle can be offered for them too (not only own vaults).
-  // undefined = not yet fetched; loaded lazily once per tab lifetime (the grant set changes rarely). A shared
-  // read-only source stays non-toggleable (correct — the grant forbids writing).
-  private sharedWritable?: Set<string>;
+  // Loaded lazily, once per tab lifetime, when a shared mount first appears (the grant set changes rarely). A
+  // shared read-only source stays non-toggleable (correct — the grant forbids writing).
+  private sharedWritable = new Set<string>();
+  private sharedWritableRequested = false;
   private async loadSharedWritable(): Promise<void> {
     const done = this.plugin.fileLog?.begin("loadSharedWritable", "", "info"); // a NETWORK call from a render
     try {
       const shared = await this.plugin.listSharedVaults();
       const set = new Set(shared.filter((v) => v.perm === "readWrite").map((v) => `${v.owner}/${v.vault}`));
-      const changed = set.size !== this.sharedWritable!.size || [...set].some((k) => !this.sharedWritable!.has(k));
+      const changed = set.size !== this.sharedWritable.size || [...set].some((k) => !this.sharedWritable.has(k));
       this.sharedWritable = set;
       if (changed) this.display(); // re-render so a shared-RW mount's toggle appears once the grants load
     } catch (e: any) { this.plugin.fileLog?.warn(`loadSharedWritable failed: ${e?.message ?? e}`); /* leave shared sources non-writable — the safe default */ }
@@ -632,12 +634,12 @@ export class SelfSyncSettingTab extends PluginSettingTab {
     this.conflictGate?.dispose();
     const resolveButtons: ButtonComponent[] = [];
     if (noteConflicts.length) {
-      g.addSetting((st) => st.setName(`${noteConflicts.length} file${noteConflicts.length > 1 ? "s" : ""} need review`).setClass("mod-warning")
+      g.addSetting((st) => st.setName(`${noteConflicts.length} file${noteConflicts.length > 1 ? "s need" : " needs"} review`).setClass("mod-warning")
         .setDesc("Concurrent edits that couldn't merge automatically.")
         .addButton((b) => { resolveButtons.push(b); b.setButtonText("Resolve").setCta().onClick(() => this.plugin.openNoteConflicts()); }));
     }
     if (configGroups.length) {
-      g.addSetting((st) => st.setName(`${configGroups.length} config differences`).setClass("mod-warning")
+      g.addSetting((st) => st.setName(`${configGroups.length} config difference${configGroups.length > 1 ? "s" : ""}`).setClass("mod-warning")
         .setDesc("Choose which version to keep.")
         .addButton((b) => { resolveButtons.push(b); b.setButtonText("Resolve").setCta().onClick(() => this.plugin.openConfigConflicts()); }));
     }
@@ -694,10 +696,10 @@ export class SelfSyncSettingTab extends PluginSettingTab {
     const po = s.vaultOwner ?? "", pv = s.vaultId ?? "";
     // issueMountSharedDirectionToggle: lazily load which shared sources are read-WRITE (once per tab). Until it
     // resolves, shared sources default to non-writable (no toggle) — the safe default; the fetch re-renders.
-    if (this.sharedWritable === undefined) { this.sharedWritable = new Set(); if (mounts.some((m) => m.source.owner !== "")) void this.loadSharedWritable(); }
+    if (!this.sharedWritableRequested && mounts.some((m) => m.source.owner !== "")) { this.sharedWritableRequested = true; void this.loadSharedWritable(); }
     // A mount's direction is TOGGLEABLE when writing is actually permitted: an OWN source (always writable), or a
     // SHARED source the grant makes read-write. A shared read-only source stays fixed at Pull (grant forbids push).
-    const canToggleDirection = (m: Mount) => m.source.owner === "" || this.sharedWritable!.has(`${m.source.owner}/${m.source.vaultId}`);
+    const canToggleDirection = (m: Mount) => m.source.owner === "" || this.sharedWritable.has(`${m.source.owner}/${m.source.vaultId}`);
     for (const m of mounts) {
       const key = mountKey(m);
       const dir = m.direction === "pull" ? "Pull · read-only" : "Sync · two-way";
@@ -759,7 +761,7 @@ export class SelfSyncSettingTab extends PluginSettingTab {
         }
         try {
           const recipe = encodeCompositionRecipe(activeForRecipe, s.serverUrl ?? "", s.username);
-          await navigator.clipboard?.writeText(recipe);
+          if (!(await copyText(recipe))) { new Notice("SelfSync: couldn't copy the composition recipe to the clipboard"); return; }
           const excluded = (s.mounts?.length ?? 0) - activeForRecipe.length;
           new Notice(`SelfSync: composition recipe copied — share it to add the same layout (folder/vault names and paths, never your login)${excluded > 0 ? `. ${excluded} inactive mount(s) not included` : ""}`);
         } catch (e) { new Notice(`SelfSync: ${e instanceof Error ? e.message : String(e)}`); }
@@ -931,8 +933,8 @@ export class SelfSyncSettingTab extends PluginSettingTab {
     about.addButton((b) => b.setButtonText("Copy digest").onClick(async () => {
       const d = await this.plugin.buildDigest();
       if (!d) { new Notice("SelfSync: build digest unavailable on this device"); return; }
-      await navigator.clipboard.writeText(`${this.plugin.manifest.version} main.js sha256 ${d}`);
-      new Notice("SelfSync: build digest copied");
+      const copied = await copyText(`${this.plugin.manifest.version} main.js sha256 ${d}`);
+      new Notice(copied ? "SelfSync: build digest copied" : "SelfSync: couldn't copy the build digest to the clipboard");
     }));
   }
 
@@ -1041,10 +1043,7 @@ export class SelfSyncSettingTab extends PluginSettingTab {
       "--- recent log ---",
       this.plugin.getLogText(),
     ].join("\n");
-    navigator.clipboard?.writeText(info).then(
-      () => new Notice("SelfSync: debug info copied"),
-      () => new Notice("SelfSync: copy failed — open the sync log instead"),
-    );
+    void copyText(info).then((copied) => new Notice(copied ? "SelfSync: debug info copied" : "SelfSync: copy failed — open the sync log instead"));
   }
 
   // Per-plugin ALLOWLIST (opt-in): check a plugin to share its code + settings across devices.

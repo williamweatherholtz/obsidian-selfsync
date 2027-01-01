@@ -390,6 +390,9 @@ class ObsidianVaultIo implements VaultIo {
   }
 }
 
+// The server no longer grants this account the shared vault. The connect catch keeps the reason already set.
+class ShareRevokedError extends Error {}
+
 /** A scrollable, copyable view of the recent sync log. */
 class LogModal extends Modal {
   constructor(app: App, private plugin: SelfSyncPlugin) { super(app); }
@@ -2040,7 +2043,7 @@ export default class SelfSyncPlugin extends Plugin {
       this.lastIssue = `The owner removed your access to ${this.settings.vaultOwner}/${this.settings.vaultId}. Your local copy is untouched — Switch to another vault, or Leave this one, in Settings.`;
       this.log(this.lastIssue, !this.shareRevokedNotified); // toast once per revocation episode, not every backoff retry
       this.shareRevokedNotified = true;
-      throw new Error("share access revoked");
+      throw new ShareRevokedError("share access revoked");
     }
     this.shareRevokedNotified = false;
     if (g.status === "active" && g.readOnly !== Boolean(this.settings.vaultReadOnly)) {
@@ -2844,7 +2847,8 @@ export default class SelfSyncPlugin extends Plugin {
       // actionable lastIssue before throwing its typed ConnError — don't overwrite it with the generic
       // transient text (serverDegraded -> Retrying{Slow} reads lastIssue, so the clobber hid the reindex
       // instruction behind 'Reconnecting…'). Only stamp the generic fallback for a real network/HTTP error.
-      if (!(e instanceof ConnError && e.info.synthetic !== undefined)) {
+      // A revoked share has likewise already set its own reason (ShareRevokedError).
+      if (!(e instanceof ConnError && e.info.synthetic !== undefined) && !(e instanceof ShareRevokedError)) {
         this.lastIssue = `Can't reach the server (${e?.message ?? e}). Retrying…`;
       }
       throw e; // → engine.failWith: classify + advance LinkState + schedule the class-appropriate recovery

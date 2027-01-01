@@ -17,10 +17,11 @@ so the real-server integration + sharing specs actually run (`SELFSYNC_REQUIRE_E
 binary into a hard failure, not a silent skip). `keel reverify` re-runs the reverify contract at HEAD
 on source drift and stamps a fresh `TestResult` on `deliverableTestGate`.
 
-## Coverage (2027-01-01, D0118)
+## Coverage (2027-01-01)
 
-- **Client** (vitest 5, coverage-v8 5): lines **78.96%**, statements **74.29%**, branches **70.05%**,
-  functions **70.96%**. Not comparable with earlier figures, which coverage-v8 3 counted differently.
+- **Client** (vitest 5, coverage-v8 5): lines **97.45%**, statements **96.13%**, branches **94.81%**,
+  functions **93.70%**; floors 97 / 96 / 94 / 93 in `client/vitest.config.mts`. Not comparable with figures
+  from coverage-v8 3, which counted branches more loosely.
 - **Server:** lines **92.03%** (floor 89, in `ci.yml`).
 
 ## Ratchet policy

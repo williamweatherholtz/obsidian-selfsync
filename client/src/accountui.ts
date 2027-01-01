@@ -1,5 +1,6 @@
 import { App, Modal, Notice, Setting } from "obsidian";
 import type SelfSyncPlugin from "./main";
+import { copyText } from "./clipboard";
 import type { SharePerm, ShareLinkInfo, VaultShares } from "./transport";
 
 // Self-service password change (R14 sec#2). Verifies the current password server-side, sets the new
@@ -132,8 +133,9 @@ export class ShareManageModal extends Modal {
   private async makeLink(vault: string, perm: SharePerm) {
     try {
       const link = await this.plugin.createShareLink(vault, perm);
-      await navigator.clipboard?.writeText(link);
-      new Notice(`SelfSync: single-use share link for '${vault}' copied — send it to the person you're sharing with.`, 8000);
+      new Notice((await copyText(link))
+        ? `SelfSync: single-use share link for '${vault}' copied — send it to the person you're sharing with.`
+        : `SelfSync: share link for '${vault}' was created but not copied — revoke it under Pending share links and try again.`, 8000);
       await this.load(); // show it under Pending
     } catch (e: any) { new Notice(`SelfSync: ${e?.message ?? e}`); }
   }
