@@ -159,4 +159,48 @@ package IssuesAi {
         :>> severity = Severity::Medium;
     }
     #Resolves dependency from e2eeRemoteLiveLatency to issue020;
+
+    part issue021 : Issue {
+        :>> id = "a642fced-dd92-445f-8bee-df0cf822d7a8";
+        :>> title = "Server folds with Unicode 18 while client engines fold with Unicode 17";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "Rust 1.100 to_lowercase maps 22 code points first assigned in Unicode 18 that Node 22 and 26 (Unicode 17) leave unchanged. Two paths differing only in the case of one such letter are one file to the server and two to a client. The client fold test now compares only code points its engine assigns.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Low;
+    }
+    #Resolves dependency from serverFoldVersionSkew to issue021;
+
+    part issue022 : Issue {
+        :>> id = "46c38856-eb37-4dce-985f-f13274b6e906";
+        :>> title = "Git hooks were committed without the executable bit";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "The files under .githooks had mode 100644, so git on Linux ignored the pre-commit gate and the post-commit push with only a hint. The class can recur with any hook added from Windows.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Medium;
+    }
+    #Resolves dependency from dependencyCurrency to issue022;
+
+    part issue023 : Issue {
+        :>> id = "ca3d9990-9ab1-495a-a6ff-24b4ce08df63";
+        :>> title = "Main CI was red for six weeks with no tracked issue";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "The scheduled CI run failed from 2026-11-23 on advisories in serde_json and url, the fold fixture under a newer Rust toolchain, and an overdue release. No item in the model recorded any of it.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Medium;
+    }
+    #Resolves dependency from dependencyCurrency to issue023;
+
+    part issue024 : Issue {
+        :>> id = "4ba1fe55-e35e-4ade-bba8-b5906661e992";
+        :>> title = "Engine resync overwrites project-authored schema, gate contract and skill text";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "keel migrate to 0.6.2 replaced reverify.toml with a default that cannot run in this tree, dropped a decision-surfacing section, and removed the project relationship markers and changed the code-audit schema. Only the last two failed a gate. The project copies are restored by scripts under .engine/tools/migrations, which a person must remember to run after each resync.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::High;
+    }
+    #Resolves dependency from engineResyncPreservesProject to issue024;
 }
