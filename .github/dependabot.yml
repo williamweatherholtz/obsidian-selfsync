@@ -1,27 +1,60 @@
-# Keeps the pinned third-party action SHAs and the two dependency lockfiles current (2026-09-11 panel, release-
-# channel critique: mutable action refs + no update automation were the supply-chain gaps). Actions are pinned
-# to commit SHAs in the workflows; Dependabot proposes the bumps so pinning does not mean freezing.
+# Keeps the pinned action SHAs and the lockfiles current. Only updates that should pass CI unchanged are proposed:
+# majors (and minors of 0.x packages, which break the same way) need code changes, so they are upgraded by hand.
+# The Rust toolchain, rust-toolchain.toml and the Dockerfile build image together, is also upgraded by hand,
+# because a new toolchain can change the fold fixture.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /client
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "esbuild"
+        update-types: ["version-update:semver-minor"]
   - package-ecosystem: cargo
     directory: /server
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
-  - package-ecosystem: rust-toolchain
-    directory: /server
-    schedule:
-      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "sha2"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "argon2"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "getrandom"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "rusqlite"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "reqwest"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "tokio-tungstenite"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "env_logger"
+        update-types: ["version-update:semver-minor"]
   - package-ecosystem: docker
     directory: /server
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "rust"

@@ -19,13 +19,18 @@ on:
       - manifest.json
   workflow_dispatch:
 
+# Two release runs at once would delete each other's draft.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 permissions:
   contents: write
   actions: write   # to dispatch server-image.yml on the version ref (a GITHUB_TOKEN-created tag never triggers it)
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

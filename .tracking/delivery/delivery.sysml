@@ -1722,6 +1722,10 @@ package ProjectDelivery {
         verification dependencyUpdatesStayGreenDoD : Test { :>> id = "af820086-368f-41a8-a063-e2776038ba23"; :>> method = VerificationMethod::test; :>> procedureText = "Resolves issue032. Dependency update pull requests do not open in a state that fails CI, by a policy the owner accepts."; }
         // RAN: Not started: the update policy is the owner's choice.
         part dependencyUpdatesStayGreenDoDR1 : TestResult { :>> id = "5e9fa901-6899-442c-85ce-ab9b76dac076"; :>> outcome = VerdictKind::fail; :>> judgedAgainst = "682ce94"; :>> judgedAt = "2027-01-01"; :>> judgedBy = "ai"; }
+        action pipelinePrevention;
+        verification pipelinePreventionDoD : Test { :>> id = "8b1063ad-231a-4056-a5eb-e85f55944e0f"; :>> method = VerificationMethod::test; :>> procedureText = "Resolves issue033 and issue034. A push to main runs the CI checks first and is refused when they fail or when shipped files change without a version bump, and two release runs cannot overlap."; }
+        // RAN: At e362a1c plus the change that lands this: the hook passed a docs-only push, refused a shipped change without a bump and refused disagreeing version records. A bumped server and version change ran clippy, server tests with coverage, typechecks, build and 1733 client tests and passed. The release concurrency group is read from release.yml, not exercised.
+        part pipelinePreventionDoDR1 : TestResult { :>> id = "ffacc6c8-a7cd-4a62-b5cf-b3726bbda842"; :>> outcome = VerdictKind::pass; :>> judgedAgainst = "e362a1c"; :>> judgedAt = "2027-01-01"; :>> judgedBy = "ai"; }
     }
 
     // statusLightFlickerFsmDoD (2026-07-28, pass @ 18f9cc2) asserted the OPPOSITE display rule: "entering the

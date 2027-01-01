@@ -29,4 +29,28 @@ package ProjectIntake20270101 {
         :>> text = "Don't lower the floor, accept all others. Proceed";
         :>> saidBy = "wweatherholtz"; :>> saidAt = "2027-01-01"; :>> channel = StatementChannel::chat;
     }
+
+    part st025 : Statement {
+        :>> id = "8321269c-c3ea-4d77-ac09-5876ded391e7";
+        :>> title = "Double-check all CI and actions";
+        :>> createdAt = "2027-01-01"; :>> createdBy = "ai";
+        :>> text = "I want you to double-check all ci cd pipeline and actions. Ai is notorious for making failing CI that makes me get spammed emails.";
+        :>> saidBy = "wweatherholtz"; :>> saidAt = "2027-01-01"; :>> channel = StatementChannel::chat;
+    }
+
+    part st026 : Statement {
+        :>> id = "a6f4d2f9-f45f-4125-af24-4c20d206dab4";
+        :>> title = "The target is no failures";
+        :>> createdAt = "2027-01-01"; :>> createdBy = "ai";
+        :>> text = "No, I want no failures, not looking to minimize emails";
+        :>> saidBy = "wweatherholtz"; :>> saidAt = "2027-01-01"; :>> channel = StatementChannel::chat;
+    }
+
+    part st027 : Statement {
+        :>> id = "00242309-703c-4aea-9bd2-2c11978d4334";
+        :>> title = "Prevent internal pipeline failures by best practice";
+        :>> createdAt = "2027-01-01"; :>> createdBy = "ai";
+        :>> text = "I mean internal errors need to be prevented. I understand 3rd party are uncontrollable.\n\nJust do best practices";
+        :>> saidBy = "wweatherholtz"; :>> saidAt = "2027-01-01"; :>> channel = StatementChannel::chat;
+    }
 }

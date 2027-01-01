@@ -1,0 +1,5 @@
+#!/bin/sh
+# Run the CI checks before a push to main (scripts/pre-push.mjs). Bypass once: SKIP_PREPUSH=1 git push ...
+[ "$SKIP_PREPUSH" = "1" ] && { echo 'pre-push: SKIP_PREPUSH=1 - checks skipped'; exit 0; }
+command -v node >/dev/null 2>&1 || { echo 'pre-push: node not found - push refused' >&2; exit 1; }
+exec node "$(git rev-parse --show-toplevel)/scripts/pre-push.mjs"

@@ -291,4 +291,26 @@ package IssuesAi {
         :>> severity = Severity::Medium;
     }
     #Resolves dependency from dependencyUpdatesStayGreen to issue032;
+
+    part issue033 : Issue {
+        :>> id = "d143e48a-92d5-41ec-952b-a36f4288e902";
+        :>> title = "Nothing ran the CI checks before a push to main";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "Every commit is pushed to main by the post-commit hook, and the pre-commit hook runs only the tracking gate, so broken or uncovered code was first detected by a red CI run.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Medium;
+    }
+    #Resolves dependency from pipelinePrevention to issue033;
+
+    part issue034 : Issue {
+        :>> id = "3e2e5b6f-e96e-4e02-8bb8-012ca297959a";
+        :>> title = "Two release runs could delete each other's draft";
+        :>> createdAt = "2027-01-01";
+        :>> createdBy = "ai";
+        :>> description = "release.yml had no concurrency group, and a run deletes any draft of its version before building.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Low;
+    }
+    #Resolves dependency from pipelinePrevention to issue034;
 }

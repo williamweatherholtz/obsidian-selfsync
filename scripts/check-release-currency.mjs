@@ -17,14 +17,11 @@
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { SHIPPED } from "./shipped-paths.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // Paths whose changes ship in the plugin (main.js is built from client/) or the server image. NOT scripts/,
 // .engine/, .tracking/, docs/ — those never change the released artifact, so they must not count as drift.
-// Tests live under the shippable trees but are in no artifact.
-const SHIPPABLE = ["client", "server", "manifest.json", "versions.json",
-  ":(exclude)client/test", ":(exclude)client/e2e-*", ":(exclude)client/perf",
-  ":(exclude)client/vitest*", ":(exclude)client/playwright*", ":(exclude)server/tests"];
 const FAIL_COMMITS = 10; // more than this many unreleased shippable commits => overdue (hard fail)
 const FAIL_DAYS = 14;    // OR the OLDEST unreleased shippable commit is older than this many days
 
@@ -37,7 +34,7 @@ catch { console.log("check-release-currency: no release tag yet — nothing to m
 let lines = [];
 try {
   // %H<TAB>%cI (committer ISO date) for each commit since the last tag touching a shippable path.
-  const out = git(`log ${lastTag}..HEAD --format=%H%x09%cI -- ${SHIPPABLE.map((p) => `"${p}"`).join(" ")}`);
+  const out = git(`log ${lastTag}..HEAD --format=%H%x09%cI -- ${SHIPPED.map((p) => `"${p}"`).join(" ")}`);
   lines = out.split(/\r?\n/).filter(Boolean);
 } catch { /* no such range / no commits */ }
 

@@ -318,7 +318,8 @@ The six workflows (see the spec for detail):
   first" default — per explicit standing instruction, 2026-06-11.)
   **The hooks live in `.githooks/` and are NOT active in a fresh clone** — git only runs them once
   `core.hooksPath` points there, so a new checkout MUST run `git config core.hooksPath .githooks`
-  (the `pre-commit` keel gate and the `post-commit` push both depend on it). This bit once: a
+  (the `pre-commit` keel gate, the `post-commit` push and the `pre-push` CI checks all depend on it).
+  `pre-push` refuses a push to `main` that fails the CI checks, or that changes shipped code without a version bump. This bit once: a
   machine-global `core.hooksPath` pointing at a non-existent directory meant NO hook ran in this
   repo at all — neither the push nor the `keel gate validate`/`guard` gate — while this file asserted the
   push hook was running (issueHooksNotInstalled). Verify with `git config --get core.hooksPath`.
