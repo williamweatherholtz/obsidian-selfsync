@@ -96,20 +96,6 @@ fn open_err_health(e: &std::io::Error) -> &'static str {
     if e.kind() == std::io::ErrorKind::Unsupported { "incompatible" } else { "missing" }
 }
 
-#[cfg(test)]
-mod health_tests {
-    use super::open_err_health;
-    #[test]
-    fn rolled_back_vault_is_incompatible_not_missing() {
-        assert_eq!(open_err_health(&std::io::Error::new(std::io::ErrorKind::Unsupported, "schema v3 > v2")), "incompatible");
-        // A genuine absence / other IO error stays "missing" (its remedy is different — not "your server is old").
-        assert_eq!(open_err_health(&std::io::Error::from(std::io::ErrorKind::NotFound)), "missing");
-        assert_eq!(open_err_health(&std::io::Error::other("db locked")), "missing");
-        // E2EE: an open refusal is its own class, with a file-level remedy the server log and the 503 body name.
-        assert_eq!(open_err_health(&crate::error::e2ee_refusal(crate::error::E2EE_KEYRING_MISSING_MSG.into())), "refused");
-    }
-}
-
 // The caller's OWN vaults + who each is shared with (owner-scoped share management) + health.
 pub async fn my_vaults(
     AuthToken(user): AuthToken, State(st): State<AppState>,
@@ -691,4 +677,18 @@ pub async fn invite_delete(
     require_admin(&st, &user, &ip)?;
     let removed = lock(&st.registration)?.revoke(&id).map_err(|e| AppError::Internal(e.to_string()))?;
     if removed { audit(action::INVITE_REVOKE, &user, &id, outcome::SUCCESS, &ip); Ok(StatusCode::OK) } else { Err(AppError::NotFound) }
+}
+
+#[cfg(test)]
+mod health_tests {
+    use super::open_err_health;
+    #[test]
+    fn rolled_back_vault_is_incompatible_not_missing() {
+        assert_eq!(open_err_health(&std::io::Error::new(std::io::ErrorKind::Unsupported, "schema v3 > v2")), "incompatible");
+        // A genuine absence / other IO error stays "missing" (its remedy is different — not "your server is old").
+        assert_eq!(open_err_health(&std::io::Error::from(std::io::ErrorKind::NotFound)), "missing");
+        assert_eq!(open_err_health(&std::io::Error::other("db locked")), "missing");
+        // E2EE: an open refusal is its own class, with a file-level remedy the server log and the 503 body name.
+        assert_eq!(open_err_health(&crate::error::e2ee_refusal(crate::error::E2EE_KEYRING_MISSING_MSG.into())), "refused");
+    }
 }

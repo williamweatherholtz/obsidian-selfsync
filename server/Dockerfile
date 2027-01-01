@@ -1,6 +1,6 @@
 # Single self-hostable binary — the SelfSync sync server.
 # Multi-stage: compile with the Rust toolchain, ship a slim runtime image.
-FROM rust:1.100.1-slim-trixie AS build
+FROM rust:1.101.0-slim-trixie AS build
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
