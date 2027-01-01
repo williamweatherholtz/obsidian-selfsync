@@ -1,5 +1,5 @@
 # Pinned so the fold fixture (server/tests/fold_fixture.rs) cannot change under a green tree: a new
 # toolchain can ship a new Unicode version. Bump it together with the Dockerfile, then regenerate.
 [toolchain]
-channel = "1.100.1"
+channel = "1.101.0"
 components = ["clippy", "llvm-tools-preview"]
