@@ -270,20 +270,21 @@ export class SelfSyncSettingTab extends PluginSettingTab {
   // affects one section costs ONE small render instead of a whole-tab rebuild. Keyed, so a burst of events
   // for the same scope collapses to a single render of that scope.
   private sections = new Map<RefreshScope, { el: HTMLElement; render: (el: HTMLElement) => void }>();
-  private pendingScopes = new Set<RefreshScope>();
+  private pendingScopes = new Map<RefreshScope, Set<string>>(); // scope -> the reasons queued for it
 
   private mountSection(key: RefreshScope, parent: HTMLElement, render: (el: HTMLElement) => void): void {
     const el = parent.createDiv({ cls: `selfsync-section selfsync-section-${key}` });
     this.sections.set(key, { el, render });
-    this.renderSection(key);
+    this.renderSection(key, "tab render");
   }
 
-  private renderSection(key: RefreshScope): void {
+  private renderSection(key: RefreshScope, reason: string): void {
     const sec = this.sections.get(key);
     // Gate on the tab being OPEN (hide() clears the registry), not on el.isConnected: a settings container
     // is not necessarily attached to the document, so isConnected would silently skip every render.
     if (!sec) return;
-    const done = this.plugin.fileLog?.begin(`section.${key}`, "", "info");
+    // The reason is in the span, so a repeating render names its producer in an info-level log (issue009).
+    const done = this.plugin.fileLog?.begin(`section.${key}`, `(${reason})`, "info");
     try { sec.el.empty(); sec.render(sec.el); } finally { done?.(); }
   }
 
@@ -294,14 +295,16 @@ export class SelfSyncSettingTab extends PluginSettingTab {
    */
   private requestRefresh(scope: RefreshScope, reason: string): void {
     this.plugin.fileLog?.debug(`settings refresh requested: ${scope} (${reason})`);
-    this.pendingScopes.add(scope);
+    const reasons = this.pendingScopes.get(scope);
+    if (reasons) reasons.add(reason); else this.pendingScopes.set(scope, new Set([reason]));
     if (this.refreshTimer !== undefined) return;
     this.refreshTimer = window.setTimeout(() => {
       this.refreshTimer = undefined;
-      const scopes = [...this.pendingScopes];
+      const scopes = new Map(this.pendingScopes);
       this.pendingScopes.clear();
-      if (scopes.includes("all")) { this.plugin.fileLog?.info(`settings rebuild (all): ${reason}`); this.display(); return; }
-      for (const key of scopes) this.renderSection(key);
+      const all = scopes.get("all");
+      if (all) { this.plugin.fileLog?.info(`settings rebuild (all): ${[...all].join("; ")}`); this.display(); return; }
+      for (const [key, why] of scopes) this.renderSection(key, [...why].join("; "));
     }, SETTINGS_REFRESH_COALESCE_MS);
   }
   private statusGroup?: SettingGroup;

@@ -73,6 +73,21 @@ async function awaitIdleOrExplain(page: import("@playwright/test").Page): Promis
   }
 }
 
+/** Fresh server and vault with one synced test plugin, opened in a real Obsidian with SelfSync loaded. */
+async function openConfigVault(tag: string): Promise<import("@playwright/test").Page> {
+  const port = 19300 + Math.floor(Math.random() * 600);
+  server = await startServer(path.join(os.tmpdir(), `selfsync-e2e-cfgclaim-${tag}-${Date.now()}`));
+  await createVault(server.url, "cfgclaim");
+  V = stageVault(server.url, "cfgclaim", TEST_PLUGIN, CONFIG_SYNC);
+  app = await launchObsidian(V.appDataDir, V.vaultDir, port);
+  const page = await getMainWindow(app);
+  await waitForVaultReady(page);
+  const tooOld = await obsidianBelowMinAppVersion(page);
+  test.skip(!!tooOld, tooOld || "");
+  await expect.poll(() => page.evaluate(isPluginLoaded, "selfsync"), { timeout: 30_000 }).toBe(true);
+  return page;
+}
+
 test("ARM A — a write inside a synced plugin folder settles the light; the raw path and the claim key are reported", async () => {
   const port = 19300 + Math.floor(Math.random() * 600);
   const dataRoot = path.join(os.tmpdir(), `selfsync-e2e-cfgclaim-${Date.now()}`);
@@ -306,4 +321,50 @@ test("ARM C — which adapter read operation, if any, emits a raw event for a sy
   console.log(`[cfgclaim] ARM C raw per op: ${JSON.stringify(seen)} | claims=${JSON.stringify(probe.claims)} status=${probe.status}`);
   const offenders = Object.entries(seen).filter(([, raws]) => raws.includes(".obsidian/plugins/testplugin")).map(([op]) => op);
   expect(probe.claims, `a read-only adapter operation left a claim: ${offenders.join(", ")}. raw per op=${JSON.stringify(seen)}`).toEqual([]);
+});
+
+// ARM E (issue008) — a fresh vault with no stimulus must reach idle and stay explained. Every second for 90 s it
+// reads the claim map, the engine state and the two pending counters, and on failure it names the holder.
+test("ARM E — a fresh vault with no stimulus is idle within 30 s, or the holder is named", async () => {
+  const page = await openConfigVault("e");
+  interface Tick { t: number; state: string; claims: string[]; syncPending: number; localWork: number; status: string | null }
+  const ticks: Tick[] = [];
+  const t0 = Date.now();
+  while (Date.now() - t0 < 90_000) {
+    const inner = await page.evaluate(() => {
+      const p = (globalThis as unknown as { app: { plugins: { plugins: Record<string, { engine: { getState(): string }; unsyncedEdits: Map<string, unknown>; syncPending: number; localWork: number }> } } }).app.plugins.plugins["selfsync"];
+      return { state: p.engine.getState(), claims: [...p.unsyncedEdits.keys()], syncPending: p.syncPending, localWork: p.localWork };
+    });
+    ticks.push({ t: Math.round((Date.now() - t0) / 1000), ...inner, status: await pluginStatus(page) });
+    await page.waitForTimeout(1_000);
+  }
+  const resting = (k: Tick) => k.state === "idle" && k.claims.length === 0 && k.syncPending === 0 && k.localWork === 0 && /idle/i.test(k.status ?? "");
+  const firstIdle = ticks.find(resting);
+  const busy = ticks.filter((k) => k.t > 30 && !resting(k));
+  // eslint-disable-next-line no-console
+  console.log(`[cfgclaim] ARM E: ${ticks.length} readings, first idle at ${firstIdle?.t ?? "never"} s, not idle after 30 s: ${busy.length}`);
+  expect(firstIdle?.t ?? Infinity, `not idle within 30 s. holder: ${JSON.stringify(ticks.at(-1))}`).toBeLessThanOrEqual(30);
+  expect(ticks.at(-1)!.claims, `a claim still stands at 90 s: ${JSON.stringify(ticks.at(-1))}`).toEqual([]);
+});
+
+// ARM F (issue009) — the settings tab left open for five minutes with no settings change renders its config
+// section fewer than five times. The render spans carry their reason, so a failure prints the producer.
+test("ARM F — an open settings tab with no change does not keep re-rendering the config section", async () => {
+  test.setTimeout(480_000);
+  const page = await openConfigVault("f");
+  await awaitIdleOrExplain(page);
+  await page.evaluate(() => {
+    const g = globalThis as unknown as { __renders: string[]; app: { plugins: { plugins: Record<string, { fileLog: { begin(op: string, detail?: string, level?: string): () => void } }> }; setting: { open(): void; openTabById(id: string): void } } };
+    g.__renders = [];
+    const log = g.app.plugins.plugins["selfsync"].fileLog;
+    const orig = log.begin.bind(log);
+    log.begin = (op, detail, level) => { if (op === "section.config") g.__renders.push(`${new Date().toISOString().slice(11, 19)} ${detail}`); return orig(op, detail, level); };
+    g.app.setting.open(); g.app.setting.openTabById("selfsync");
+  });
+  await page.waitForTimeout(300_000);
+  const renders = await page.evaluate(() => (globalThis as unknown as { __renders: string[] }).__renders);
+  // eslint-disable-next-line no-console
+  console.log(`[cfgclaim] ARM F: ${renders.length} config renders in 300 s: ${JSON.stringify(renders)}`);
+  expect(renders.length, "the tab never rendered its config section, so this run proves nothing").toBeGreaterThan(0);
+  expect(renders.length, `config section renders: ${JSON.stringify(renders)}`).toBeLessThan(5);
 });

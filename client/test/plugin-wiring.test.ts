@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 // "obsidian" is aliased to test/obsidian-stub.ts (see vitest.config.mts).
 import SelfSyncPlugin, { ApiClient } from "../src/main";
 import { VaultIo, SyncApi } from "../src/sync";
@@ -1042,24 +1042,73 @@ describe("status light self-explaining — a yellow light names its holder (stat
     p.onunload();
   });
 
-  it("a disk-backed claim older than the stale bound is logged ONCE at warn with its path and age, at info level", async () => {
+  it("a disk-backed claim that outlives the second stale bound is logged ONCE at warn with its path and age, at info level", async () => {
     const { p } = await bootPlugin();
     const log = (p as any).fileLog;
     expect(log).toBeDefined();
     const warns: string[] = [];
     const orig = log.warn.bind(log); log.warn = (m: string) => { warns.push(m); orig(m); };
-    (p as any).unsyncedEdits.set(claimKey(p, "Notes/stale.md"), { at: Date.now() - 90_000, onDisk: true, path: "Notes/stale.md" });
+    (p as any).unsyncedEdits.set(claimKey(p, "Notes/stale.md"), { at: Date.now() - 150_000, onDisk: true, path: "Notes/stale.md" });
     (p as any).renderLight();
     expect(warns).toHaveLength(1);
     expect(warns[0]).toContain("Notes/stale.md");
-    expect(warns[0]).toMatch(/9\ds/);
+    expect(warns[0]).toMatch(/15\ds/);
     (p as any).renderLight();
     (p as any).renderLight();
     expect(warns).toHaveLength(1);                         // once per claim, not once per repaint
     (p as any).notePathSettled("Notes/stale.md");
-    (p as any).unsyncedEdits.set(claimKey(p, "Notes/stale.md"), { at: Date.now() - 90_000, onDisk: true, path: "Notes/stale.md" });
+    (p as any).unsyncedEdits.set(claimKey(p, "Notes/stale.md"), { at: Date.now() - 150_000, onDisk: true, path: "Notes/stale.md" });
     (p as any).renderLight();
     expect(warns).toHaveLength(2);                         // a NEW claim on the same path warns again
+    p.onunload();
+  });
+
+  // issue008: a claim no pass settles gets one settle try at the first bound, and is named only if it outlives a second.
+  it("a standing disk claim is enqueued once at the first bound and warned about only after the second", async () => {
+    const { p } = await bootPlugin();
+    await flush();
+    vi.useFakeTimers({ now: Date.now(), toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const w = (globalThis as any).window, real = { set: w.setTimeout, clear: w.clearTimeout };
+    w.setTimeout = (f: () => void, ms: number) => globalThis.setTimeout(f, ms);
+    w.clearTimeout = (id: any) => globalThis.clearTimeout(id);
+    try {
+      const a = p as any;
+      const paths: string[] = [];
+      // Swallow the path events: this is the claim that no pass settles.
+      const orig = a.engine.enqueue.bind(a.engine);
+      a.engine.enqueue = (e: any) => { if (e.kind === "path") paths.push(e.path); else orig(e); };
+      a.engine.getState = () => "idle";
+      const warns: string[] = [];
+      a.fileLog.warn = (m: string) => { warns.push(m); };
+      const standing = () => warns.filter((m) => m.includes("Notes/held.md"));
+      a.noteLocalChange("Notes/held.md");
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(paths).toEqual([]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(paths).toEqual(["Notes/held.md"]);
+      expect(standing()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(paths).toEqual(["Notes/held.md"]);   // one try, not one per tick
+      expect(standing()).toHaveLength(1);         // and one line
+      p.onunload();
+    } finally { w.setTimeout = real.set; w.clearTimeout = real.clear; vi.useRealTimers(); }
+  });
+
+  it("a settle try clears a claim whose path event was dropped while the link was down", async () => {
+    const { p } = await bootPlugin();
+    await flush();
+    const a = p as any;
+    expect(a.engine.getState()).toBe("idle");
+    const mk = () => ({ at: Date.now() - 61_000, onDisk: true, path: "Notes/dropped.md" });
+    a.unsyncedEdits.set(claimKey(p, "Notes/dropped.md"), mk());
+    const state = a.engine.getState;
+    a.engine.getState = () => "disconnected";
+    a.trySettleStandingClaims();
+    expect([...a.unsyncedEdits.values()][0].triedAt).toBeUndefined(); // no try is spent on a down link
+    a.engine.getState = state;
+    a.trySettleStandingClaims();
+    await flush(); await new Promise((r) => setTimeout(r, 50)); await flush();
+    expect(a.unsyncedEdits.size).toBe(0);
     p.onunload();
   });
 

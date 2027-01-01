@@ -318,6 +318,7 @@ The six workflows (see the spec for detail):
   first" default — per explicit standing instruction, 2026-06-11.)
   **The hooks live in `.githooks/` and are NOT active in a fresh clone** — git only runs them once
   `core.hooksPath` points there, so a new checkout MUST run `git config core.hooksPath .githooks`
+  (a cloud session does this itself: `.claude/hooks/session-start.sh` also installs the pinned keel)
   (the `pre-commit` keel gate, the `post-commit` push and the `pre-push` CI checks all depend on it).
   `pre-push` refuses a push to `main` that fails the CI checks, or that changes shipped code without a version bump. This bit once: a
   machine-global `core.hooksPath` pointing at a non-existent directory meant NO hook ran in this

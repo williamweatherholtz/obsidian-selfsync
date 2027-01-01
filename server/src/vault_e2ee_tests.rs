@@ -384,8 +384,7 @@ fn plaintext_vault_drops_a_client_sent_cid() {
     assert_eq!(v.changes(0).upserts[0].cid, None);
 }
 
-// issue011 (e2eeMirrorScanCap): the refusal-two magic scan walks every mirror file per refused request. This
-// records the measured walk time for 2000 small files so the follow-up task has a number to cap against.
+// issue011 (e2eeMirrorScanCap): a mirror under the read cap is scanned in full, file by file.
 #[test]
 fn mirror_magic_scan_walk_time_over_2000_files() {
     let dir = tempfile::tempdir().unwrap();
@@ -396,11 +395,65 @@ fn mirror_magic_scan_walk_time_over_2000_files() {
         std::fs::write(&p, if i % 2 == 0 { b"SSE1 frame-shaped".as_slice() } else { b"plain note".as_slice() }).unwrap();
     }
     let t = std::time::Instant::now();
-    let r = mirror_magic_scan(&vd);
+    let (r, cover) = mirror_magic_scan(&vd, std::time::Duration::from_secs(60));
+    assert_eq!(cover, ScanCoverage { read: 2000, listed: 2000, complete: true });
     let elapsed = t.elapsed();
     match r { MirrorMagic::Mixed { frames, plain, first } => { assert_eq!((frames, plain), (1000, 1000)); assert_eq!(first.len(), 20); }, other => panic!("{other:?}") }
     eprintln!("mirror_magic_scan over 2000 files: {elapsed:?}");
     assert!(elapsed < std::time::Duration::from_secs(10), "the scan must stay far under the client's slow retry");
+}
+
+// issue011: above the cap the scan reads an evenly spaced sample, so the reads do not grow with the vault, and
+// an exhausted budget still reads one file.
+#[test]
+fn mirror_magic_scan_is_bounded_by_the_read_cap_and_by_the_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let vd = dir.path().join("vault");
+    std::fs::create_dir_all(&vd).unwrap();
+    let n = MAGIC_SCAN_MAX_READS * 2 + 1;
+    for i in 0..n { std::fs::write(vd.join(format!("n{i:06}.md")), b"plain note").unwrap(); }
+    let (r, cover) = mirror_magic_scan(&vd, std::time::Duration::from_secs(60));
+    assert_eq!(r, MirrorMagic::NoFrames);
+    assert_eq!((cover.listed, cover.complete), (n, false));
+    assert!(cover.read <= MAGIC_SCAN_MAX_READS && cover.read > MAGIC_SCAN_MAX_READS / 2, "{cover:?}");
+    let (r, cover) = mirror_magic_scan(&vd, std::time::Duration::ZERO);
+    assert_eq!((r, cover.read, cover.complete), (MirrorMagic::NoFrames, 1, false));
+}
+
+// The DoD bound at its stated size. Ignored by default: creating 100,000 files is slow on a CI disk.
+#[test]
+#[ignore = "creates 100,000 files; run with --ignored to measure the bound"]
+fn mirror_magic_scan_of_100k_files_takes_under_a_second() {
+    let dir = tempfile::tempdir().unwrap();
+    let vd = dir.path().join("vault");
+    for d in 0..1000 {
+        let sub = vd.join(format!("d{d}"));
+        std::fs::create_dir_all(&sub).unwrap();
+        for i in 0..100 { std::fs::write(sub.join(format!("n{i}.md")), b"plain note").unwrap(); }
+    }
+    let t = std::time::Instant::now();
+    let (r, cover) = mirror_magic_scan(&vd, MAGIC_SCAN_BUDGET);
+    let elapsed = t.elapsed();
+    eprintln!("mirror_magic_scan over 100000 files: {elapsed:?} {cover:?}");
+    assert_eq!(r, MirrorMagic::NoFrames);
+    assert!(elapsed < std::time::Duration::from_secs(1), "{elapsed:?}");
+}
+
+// issue011: a repeated refused open returns the memoised verdict without reading the mirror. Rewriting a file
+// in place moves neither mtime in the key, so an unchanged verdict proves the memo hit; a new sidecar drops it.
+#[test]
+fn refusal_two_is_memoised_until_the_vault_dir_or_the_sidecar_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let vd = dir.path().join("vault");
+    std::fs::create_dir_all(&vd).unwrap();
+    std::fs::write(vd.join("a.md"), b"plain note").unwrap();
+    sidecar(dir.path());
+    assert_eq!(refusal_two_body(dir.path(), &vd), E2EE_STALE_KEYRING_MSG);
+    std::fs::write(vd.join("a.md"), frame(5, 1)).unwrap();
+    assert_eq!(refusal_two_body(dir.path(), &vd), E2EE_STALE_KEYRING_MSG, "memo hit: the mirror was not read again");
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::File::options().write(true).open(Vault::keyring_path(dir.path())).unwrap().set_modified(later).unwrap();
+    assert_eq!(refusal_two_body(dir.path(), &vd), E2EE_STALE_INDEX_MSG, "a changed sidecar mtime is a new key");
 }
 
 // (4) A QUARANTINED index with a sidecar is flagged before its rebuild, so the rebuild goes through the frame

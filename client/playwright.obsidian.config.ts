@@ -5,6 +5,8 @@ import { defineConfig } from "@playwright/test";
 // LOCAL/NIGHTLY gate — it needs Obsidian installed on the machine, so it is NOT wired into the per-PR
 // CI (the runner has no Obsidian); specs self-skip when no install is found. One worker, serial, long
 // timeouts (launching Obsidian + first-open + first sync is slow).
+// On a headless Linux box, unpack the official obsidian-<version>.tar.gz and run:
+//   OBSIDIAN_PATH=<dir>/obsidian xvfb-run -a npm run test:obsidian-e2e
 export default defineConfig({
   testDir: "./e2e-obsidian",
   testMatch: "**/*.pwspec.ts",

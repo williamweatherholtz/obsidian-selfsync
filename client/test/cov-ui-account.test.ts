@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Behaviour tests for the account dialogs (src/accountui.ts): password change, share management, redeem.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { ChangePasswordModal, ShareManageModal, RedeemShareLinkModal } from "../src/accountui";
+import { ChangePasswordModal, ShareManageModal, RedeemShareLinkModal, REMOVED_KEEPS_KEY_TEXT } from "../src/accountui";
 import { fakePlugin, buttonByText, textByName, typeInto, rowByName, rows } from "./ui-dom-harness";
 import { bridgeObsidian, __notices, text, title, settle, deferred } from "./cov-ui-helpers";
 
@@ -103,6 +103,13 @@ describe("ShareManageModal", () => {
   ])("reports a load failure (%s)", async (thrown, shown) => {
     const { m } = await open({ myVaultShares: vi.fn(async () => { throw thrown; }) });
     expect(text(m)).toBe(`Couldn't load sharing: ${shown}`);
+  });
+
+  it("an encrypted vault says beside Remove that a removed person keeps the key; a plain or unshared one does not (issue015)", async () => {
+    const pin = { e2eePin: () => ({ e2eeVaultId: "id", vk: "00" }) };
+    expect(text((await open(shared(pin))).m)).toContain(REMOVED_KEEPS_KEY_TEXT);
+    expect(text((await open(shared({ e2eePin: () => undefined }))).m)).not.toContain(REMOVED_KEEPS_KEY_TEXT);
+    expect(text((await open({ ...pin, myVaultShares: vi.fn(async () => [{ vault: "notes", grants: [] }]) })).m)).not.toContain(REMOVED_KEEPS_KEY_TEXT);
   });
 
   it("explains that a vault shared with you cannot be re-shared", async () => {

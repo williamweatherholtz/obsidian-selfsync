@@ -54,6 +54,19 @@
         "matcher": "Write|Edit"
       }
     ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "cd \"${CLAUDE_PROJECT_DIR:-.}\" && bash .claude/hooks/session-start.sh",
+            "shell": "bash",
+            "statusMessage": "cloud session set-up",
+            "timeout": 600,
+            "type": "command"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

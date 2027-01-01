@@ -9,6 +9,7 @@ import { b64, fromB64, fromHex, hex } from "./e2ee/bytes";
 import { e2eeBuildEnabled, UNSUPPORTED_BUILD_REASON } from "./e2ee/build";
 import { createConflictDecision, postCreateCheck, UNSUPPORTED_BUILD_TEXT, type CreateConflictDecision } from "./e2ee/flows";
 import { EncryptionPasswordModal, JoinVaultModal, CreateConflictModal, RecreateVaultModal } from "./e2eeui";
+import { KdfCostModal } from "./kdfcostui";
 import { classifyPushPull, lineDiff, stampsConverged, PushDirection, DiffLine, PluginPushPreview, FileChangeView, SideState } from "./pushpreview";
 import { BaseStore, deriveNoteConflicts, isConflictCopy, keptBothName } from "./base";
 import { walkConfigTree, WalkAdapter } from "./configwalk";
@@ -122,9 +123,10 @@ const SYNCING_MIN_SHOW_MS = 2_500;
 // claiming. Expiry is checked on READ, so a suspended app cannot leave the claim standing.
 const UNSYNCED_EDIT_MAX_MS = 15_000;
 // A DISK-backed claim never expires on a clock (evidence clears it), so one that no pass settles holds the
-// light yellow until the next whole-vault scan. Past this age it is logged ONCE at warn with its path, so an
-// info-level log names the holder (statusLightSelfExplaining, owner report st006 2026-10-30). Obsidian's
-// autosave plus a slow push settles well inside this; a claim older than it is a question, not a transfer.
+// light yellow until the next whole-vault scan. At this age the path is enqueued ONCE more (a settle try,
+// issue008); a claim that outlives a second bound is logged ONCE at warn with its path, so an info-level log
+// names the holder (statusLightSelfExplaining, owner report st006 2026-10-30). Obsidian's autosave plus a slow
+// push settles well inside one bound; a claim older than it is a question, not a transfer.
 const CLAIM_STALE_WARN_MS = 60_000;
 
 // How the pass log names WHERE a delta came from. The line used to read "remote change → reconciled" for
@@ -570,7 +572,7 @@ export default class SelfSyncPlugin extends Plugin {
   // Keyed by pathidentity.identityKey, NOT the raw path: a claim recorded under the spelling a vault event reported
   // must be found again by a settle issued under the base's spelling of the same file (issue005).
   // `path` is the spelling the producer reported (the key is folded); `warned` marks the one stale warn per claim.
-  private unsyncedEdits = new Map<string, { at: number; onDisk: boolean; path?: string; warned?: boolean }>();
+  private unsyncedEdits = new Map<string, { at: number; onDisk: boolean; path?: string; warned?: boolean; triedAt?: number }>();
   private staleClaimPrompt?: number; // one repaint prompt per disk claim, so an idle window still logs a stale holder
   // Identity keys of files held because the server or base holds two spellings of them (reconcile holdAmbiguous).
   private ambiguousPaths = new Set<string>();
@@ -941,6 +943,7 @@ export default class SelfSyncPlugin extends Plugin {
     this.addCommand({ id: "show-log", name: "Show sync log", callback: () => this.showLog() });
     this.addCommand({ id: "clear-log", name: "Clear sync log", callback: () => this.clearLogs() });
     this.addCommand({ id: "reconnect", name: "Reconnect now", callback: () => this.reconnect() });
+    this.addCommand({ id: "measure-kdf", name: "Measure encryption password cost", callback: () => new KdfCostModal(this.app).open() });
 
     this.registerEvent(this.app.vault.on("modify", (f) => this.onLocalEvent(f)));
     this.registerEvent(this.app.vault.on("create", (f) => this.onLocalEvent(f)));
@@ -2365,9 +2368,23 @@ export default class SelfSyncPlugin extends Plugin {
     if (this.staleClaimPrompt !== undefined || this.unloading) return;
     this.staleClaimPrompt = window.setTimeout(() => {
       this.staleClaimPrompt = undefined;
+      this.trySettleStandingClaims();
       this.renderLight();
       for (const e of this.unsyncedEdits.values()) if (e.onDisk) { this.armStaleClaimPrompt(); break; }
     }, CLAIM_STALE_WARN_MS + 250);
+  }
+  // issue008: a path event raised while the link was down is dropped by the engine, so its claim stands with no
+  // pass coming for it. Once the engine is connected and idle, enqueue ONE path event per standing claim. The
+  // pass compares the path with the server and settles the claim, so it is idempotent on an unchanged file.
+  private trySettleStandingClaims(): void {
+    if (this.engine.getState() !== "idle") return; // a try now would be dropped, or is already covered by the pass
+    const now = Date.now();
+    for (const e of this.unsyncedEdits.values()) {
+      if (!e.onDisk || !e.path || e.triedAt !== undefined || now - e.at < CLAIM_STALE_WARN_MS) continue;
+      e.triedAt = now;
+      this.fileLog?.debug(`settle try for ${e.path}: unsynced for ${Math.round((now - e.at) / 1000)}s`);
+      this.engine.enqueue({ kind: "path", path: e.path, size: this.localSizeOf(e.path) });
+    }
   }
   // The detail behind a claim-raised "Syncing…": how many edits the server has not seen, the oldest first
   // with its age, at most three named. Empty when nothing is claimed (silent, not inaccurate).
@@ -2522,11 +2539,13 @@ export default class SelfSyncPlugin extends Plugin {
     // sync). A claim the filesystem confirmed stands until a pass settles it or a full scan visits it:
     // dropping it on a clock would put the light back to green over a change that really is unsynced.
     for (const [path, e] of this.unsyncedEdits) if (!e.onDisk && e.at < cutoff) this.unsyncedEdits.delete(path);
-    // A disk claim past the stale bound is named ONCE in the log (warn, so an info-level log carries it). It is
-    // not cleared: the server still has not seen it. The line is what the next latch report cites.
-    const stale = Date.now() - CLAIM_STALE_WARN_MS;
+    // A disk claim that outlives the second bound is named ONCE in the log (warn, so an info-level log carries
+    // it). The second bound runs from the settle try when there was one. The claim is not cleared: the server
+    // still has not seen it. The line is what the next latch report cites.
+    const now = Date.now();
     for (const [key, e] of this.unsyncedEdits) {
-      if (e.onDisk && !e.warned && e.at < stale) {
+      const survived = e.triedAt !== undefined ? now - e.triedAt > CLAIM_STALE_WARN_MS : now - e.at > 2 * CLAIM_STALE_WARN_MS;
+      if (e.onDisk && !e.warned && survived) {
         e.warned = true;
         this.fileLog?.warn(`unsynced edit on ${e.path ?? key} has waited ${Math.round((Date.now() - e.at) / 1000)}s with no pass settling it - the status light is yellow for this path (a latch if nothing is in flight)`);
       }

@@ -353,12 +353,13 @@ describe("settings tab renders and wires its controls", () => {
     const p = fakePlugin();
     const tab = renderTab(p);
     await flush();
-    let renders = 0;
+    let renders = 0, detail = "";
     const realBegin = p.fileLog.begin;
-    p.fileLog.begin = (op: string, ...rest: any[]) => { if (op === "section.conflicts") renders++; return realBegin(op, ...rest); };
-    for (let i = 0; i < 20; i++) p.settingsRefresh("conflicts", "burst " + i);
+    p.fileLog.begin = (op: string, ...rest: any[]) => { if (op === "section.conflicts") { renders++; detail = rest[0]; } return realBegin(op, ...rest); };
+    for (let i = 0; i < 20; i++) p.settingsRefresh("conflicts", "burst " + (i % 2));
     await new Promise((r) => setTimeout(r, 250));
     expect(renders).toBe(1);
+    expect(detail).toBe("(burst 0; burst 1)"); // issue009: the span names every distinct reason behind the render
     tab.hide();
   });
 

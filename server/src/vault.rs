@@ -197,24 +197,104 @@ enum MirrorMagic {
 
 // Read the four-byte magic of every file under `vault_dir` (the collect_files walk). A file that cannot be
 // read counts as plaintext: the scan is a diagnosis for an operator, and an unreadable file is not a frame.
-fn mirror_magic_scan(vault_dir: &Path) -> MirrorMagic {
+//
+// issue011: a refused open is never cached, so a client's retry repeats this. Above MAGIC_SCAN_MAX_READS files
+// it reads an evenly spaced sample, and the whole call stops at `budget`. The caller is told how many files the
+// verdict rests on.
+const MAGIC_SCAN_MAX_READS: usize = 4096;
+const MAGIC_SCAN_BUDGET: std::time::Duration = std::time::Duration::from_millis(800);
+
+fn mirror_magic_scan(vault_dir: &Path, budget: std::time::Duration) -> (MirrorMagic, ScanCoverage) {
+    let start = std::time::Instant::now();
     let mut rels: Vec<(String, PathBuf)> = Vec::new();
-    if collect_files(vault_dir, vault_dir, &mut rels).is_err() { return MirrorMagic::Unreadable; }
-    if rels.is_empty() { return MirrorMagic::NoFile; }
+    // Half the budget for the listing, so a slow disk still leaves time to read some files.
+    let listed = match list_files_until(vault_dir, vault_dir, &mut rels, start + budget / 2) {
+        Ok(complete) => complete,
+        Err(_) => return (MirrorMagic::Unreadable, ScanCoverage { read: 0, listed: rels.len(), complete: false }),
+    };
+    if rels.is_empty() { return (MirrorMagic::NoFile, ScanCoverage { read: 0, listed: 0, complete: listed }); }
     rels.sort();
     let (mut frames, mut plain, mut first) = (0usize, 0usize, Vec::new());
-    for (rel, abs) in &rels {
+    let stride = rels.len().div_ceil(MAGIC_SCAN_MAX_READS);
+    for (rel, abs) in rels.iter().step_by(stride) {
+        // At least one file is always read, so a verdict never rests on nothing.
+        if frames + plain > 0 && start.elapsed() >= budget { break; }
         let mut head = [0u8; 4];
         let is_frame = std::fs::File::open(abs).and_then(|mut f| { use std::io::Read; f.read_exact(&mut head) }).is_ok()
             && crate::frame::has_frame_magic(&head);
         if is_frame { frames += 1; } else { plain += 1; }
         if first.len() < 20 { first.push(format!("{}{}", if is_frame { "frame " } else { "plain " }, rel)); }
     }
-    match (frames, plain) {
+    let read = frames + plain;
+    let coverage = ScanCoverage { read, listed: rels.len(), complete: listed && read == rels.len() };
+    let verdict = match (frames, plain) {
         (_, 0) => MirrorMagic::AllFrames,
         (0, _) => MirrorMagic::NoFrames,
         _ => MirrorMagic::Mixed { frames, plain, first },
+    };
+    (verdict, coverage)
+}
+
+// How much of the mirror a scan verdict rests on.
+#[derive(Debug, PartialEq, Eq)]
+struct ScanCoverage { read: usize, listed: usize, complete: bool }
+
+// collect_files with a deadline: Ok(false) when it stopped early.
+fn list_files_until(dir: &Path, base: &Path, out: &mut Vec<(String, PathBuf)>, deadline: std::time::Instant) -> std::io::Result<bool> {
+    for entry in std::fs::read_dir(dir)?.flatten() {
+        if !out.is_empty() && std::time::Instant::now() >= deadline { return Ok(false); }
+        let abs = entry.path();
+        if is_junk(entry.file_name().to_str().unwrap_or("")) { continue; }
+        let ft = entry.file_type()?;
+        if ft.is_dir() {
+            if !list_files_until(&abs, base, out, deadline)? { return Ok(false); }
+        } else if ft.is_file() {
+            if let Ok(rel) = abs.strip_prefix(base) { out.push((rel.to_string_lossy().replace('\\', "/"), abs.clone())); }
+        }
     }
+    Ok(true)
+}
+
+// The refusal-two body for a vault root, memoised (issue011) on the mtimes of vault/ and the sidecar, so a
+// client's retries do not re-read the mirror. A change deeper than vault/'s own entries does not move that
+// mtime, so an entry also expires: an operator who repairs nested files sees a new verdict without a restart.
+const REFUSAL_MEMO_TTL: std::time::Duration = std::time::Duration::from_secs(600);
+type RefusalKey = (std::time::SystemTime, std::time::SystemTime);
+struct RefusalMemo { key: RefusalKey, at: std::time::Instant, body: String }
+static REFUSAL_MEMO: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<PathBuf, RefusalMemo>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn refusal_two_body(root: &Path, vault_dir: &Path) -> String {
+    let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let key = mtime(vault_dir).zip(mtime(&Vault::keyring_path(root)));
+    if let Some(key) = key {
+        let memo = REFUSAL_MEMO.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(m) = memo.get(root) {
+            if m.key == key && m.at.elapsed() < REFUSAL_MEMO_TTL { return m.body.clone(); }
+        }
+    }
+    let (verdict, coverage) = mirror_magic_scan(vault_dir, MAGIC_SCAN_BUDGET);
+    let unreadable = verdict == MirrorMagic::Unreadable;
+    let mut body = match verdict {
+        MirrorMagic::AllFrames => crate::error::E2EE_STALE_INDEX_MSG.to_string(),
+        MirrorMagic::NoFrames => crate::error::E2EE_STALE_KEYRING_MSG.to_string(),
+        MirrorMagic::NoFile => crate::error::E2EE_NO_MIRROR_MSG.to_string(),
+        MirrorMagic::Unreadable => crate::error::E2EE_SCAN_FAILED_MSG.to_string(),
+        MirrorMagic::Mixed { frames, plain, first } => {
+            log::error!("[vault] {}: mixed mirror, {frames} frame file(s), {plain} plaintext file(s); first: {}", root.display(), first.join(", "));
+            format!("{} ({frames} encrypted, {plain} plaintext)", crate::error::E2EE_MIXED_MSG)
+        }
+    };
+    if !unreadable && !coverage.complete {
+        // The remedies move files aside, so a verdict from a sample says that it is one.
+        body.push_str(&format!(" This is based on a sample of {} files, so check the vault before you move anything.", coverage.read));
+    }
+    // A failed walk is not memoised: fixing permissions moves neither mtime.
+    if let (Some(key), false) = (key, unreadable) {
+        REFUSAL_MEMO.lock().unwrap_or_else(|p| p.into_inner())
+            .insert(root.to_path_buf(), RefusalMemo { key, at: std::time::Instant::now(), body: body.clone() });
+    }
+    body
 }
 
 pub struct Vault {
@@ -324,16 +404,7 @@ impl Vault {
             return Err(crate::error::e2ee_refusal(crate::error::E2EE_KEYRING_MISSING_MSG.to_string()));
         }
         if sidecar && !fresh && !encrypted {
-            let body = match mirror_magic_scan(&vault_dir) {
-                MirrorMagic::AllFrames => crate::error::E2EE_STALE_INDEX_MSG.to_string(),
-                MirrorMagic::NoFrames => crate::error::E2EE_STALE_KEYRING_MSG.to_string(),
-                MirrorMagic::NoFile => crate::error::E2EE_NO_MIRROR_MSG.to_string(),
-                MirrorMagic::Unreadable => crate::error::E2EE_SCAN_FAILED_MSG.to_string(),
-                MirrorMagic::Mixed { frames, plain, first } => {
-                    log::error!("[vault] {}: mixed mirror, {frames} frame file(s), {plain} plaintext file(s); first: {}", root.display(), first.join(", "));
-                    format!("{} ({frames} encrypted, {plain} plaintext)", crate::error::E2EE_MIXED_MSG)
-                }
-            };
+            let body = refusal_two_body(root, &vault_dir);
             log::error!("[vault] {}: .keyring.json present on a non-fresh index without the encrypted flag; refusing to open", root.display());
             return Err(crate::error::e2ee_refusal(body));
         }
