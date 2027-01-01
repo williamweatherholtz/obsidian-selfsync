@@ -4,8 +4,8 @@
 // parse failure is corrupt, a cost above the ceiling is unsupported, a check mismatch is wrong password
 // with no unwrap, a tag or pad failure after a check match is corrupt. The AAD is built from the stored
 // fields exactly as received, so any edit to a covered field fails in the cell the table names.
-import { hmac } from "@noble/hashes/hmac";
-import { sha256 } from "@noble/hashes/sha2";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
 import { b64, buf, concat, equalBytes, fromB64, fromHex, hex, randomBytes, u32le, utf8 } from "./bytes";
 import { assertKdfSupported, deriveKek, deriveWrapKeys, KDF_DEFAULT, UnsupportedKdfError, type KdfCost } from "./kdf";
 

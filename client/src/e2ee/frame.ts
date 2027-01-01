@@ -4,8 +4,8 @@
 // is 68 bytes. The decoder verifies the tag, checks all 32 pad bytes, then recomputes the IV from the
 // plaintext and compares. Only then is plaintext released. The header is self-delimiting without the
 // key, so the server can split a mirrored file and compute the plaintext length (spec §4.5, §4.6).
-import { hmac } from "@noble/hashes/hmac";
-import { sha256 } from "@noble/hashes/sha2";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
 import { buf, concat, equalBytes, readU32le, u32le } from "./bytes";
 import type { Subkeys } from "./subkeys";
 

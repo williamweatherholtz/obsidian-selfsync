@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { decide, sameIgnoringEol, Presence } from "../src/reconcile";
 import { merge3 } from "../src/merge";
 import { chunk, sha256hex } from "../src/chunker";

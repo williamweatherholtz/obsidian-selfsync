@@ -1,12 +1,12 @@
 # Single self-hostable binary — the SelfSync sync server.
 # Multi-stage: compile with the Rust toolchain, ship a slim runtime image.
-FROM rust:1-slim AS build
+FROM rust:1.100.1-slim-trixie AS build
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 RUN cargo build --release
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl ca-certificates \
  && rm -rf /var/lib/apt/lists/*

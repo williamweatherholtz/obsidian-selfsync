@@ -295,7 +295,6 @@ mod policy_tests {
 // Resolves a bearer token to the authenticated username.
 pub struct AuthToken(pub String);
 
-#[axum::async_trait]
 impl FromRequestParts<AppState> for AuthToken {
     type Rejection = AppError;
     async fn from_request_parts(parts: &mut Parts, st: &AppState) -> Result<Self, Self::Rejection> {

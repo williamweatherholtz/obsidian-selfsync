@@ -20,12 +20,14 @@ jobs:
   server-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # D0026: coverage is a COMPUTED, gated fact. llvm-cov runs the whole test suite AND measures
       # line coverage; --fail-under-lines is the ratcheting FLOOR. Ratcheted 85→89 after Phase 2 added
       # the WebSocket + hardening/concurrency suites (measured 90.0% at HEAD; ws.rs 13.5%→76%). A run
       # below it fails. Raise again as further gaps close; never lower to make a red run pass.
-      - uses: taiki-e/install-action@cb407c4fe87966b0b9d1f7350974e80c133dd4bb # cargo-llvm-cov
+      - uses: taiki-e/install-action@3e258e9f8bebcb4a8b78db183a4c155b8469827b # v2.91.15 (cargo-llvm-cov)
+        with:
+          tool: cargo-llvm-cov
       - name: Run the Rust server test suite with a coverage floor
         working-directory: server
         run: cargo llvm-cov --locked --fail-under-lines 89 --summary-only
@@ -37,7 +39,7 @@ jobs:
   server-clippy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Clippy (deny warnings) — matches the reverify gate
         working-directory: server
         run: cargo clippy --all-targets --locked -- -D warnings
@@ -49,17 +51,19 @@ jobs:
   version-sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version: "26"
+      - name: Assert every git hook is executable (git silently skips one that is not)
+        run: test -z "$(git ls-files -s .githooks | grep -v "^100755")"
       - name: Assert manifest.json / versions.json / client/package.json agree
         run: node scripts/check-version-sync.mjs
 
   cargo-audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
       - name: Audit Rust dependencies for known vulnerabilities
@@ -69,10 +73,10 @@ jobs:
   npm-audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version: "26"
       - name: Install client dependencies
         working-directory: client
         run: npm ci
@@ -85,10 +89,10 @@ jobs:
   client-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version: "26"
       # D0026: build the server binary FIRST so the real-server integration + sharing specs actually
       # RUN here — previously this job never built it, so `skipIf(!canRun)` silently skipped exactly
       # the suites most able to catch sync defects, and CI went green without verifying them.

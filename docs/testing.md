@@ -17,18 +17,16 @@ so the real-server integration + sharing specs actually run (`SELFSYNC_REQUIRE_E
 binary into a hard failure, not a silent skip). `keel reverify` re-runs the reverify contract at HEAD
 on source drift and stamps a fresh `TestResult` on `deliverableTestGate`.
 
-## Coverage (after Phases 1–2, 2026-07-14)
+## Coverage (2027-01-01, D0118)
 
-- **Client:** lines/statements **75.96%**, branches **84.15%**, functions **66.49%** — 388 tests
-  (CI/Node-22 measurement; up from the 901368e baseline of 67.49/56.33/83.48 after the transport +
-  4 UI-module + merge suites and the real `main.ts` action-body tests). Floors ratcheted to match.
-- **Server:** lines **90.02%** total (up from 86.41%); `ws.rs` **76%** (was 13.5% — the new WebSocket
-  suite), `main.rs` 0% (boot). Floors are a hair below measured to absorb run-to-run variance.
+- **Client** (vitest 5, coverage-v8 5): lines **78.96%**, statements **74.29%**, branches **70.05%**,
+  functions **70.96%**. Not comparable with earlier figures, which coverage-v8 3 counted differently.
+- **Server:** lines **92.03%** (floor 89, in `ci.yml`).
 
 ## Ratchet policy
 
 Floors move **up only**. When you add tests that raise the measured number, raise the floor in
-`client/vitest.config.ts` (thresholds) and the CI `--fail-under-lines` to the new value. Never lower a
+`client/vitest.config.mts` (thresholds) and the CI `--fail-under-lines` to the new value. Never lower a
 floor to make a red run pass; never fabricate or back-date a coverage `Measurement`. Coverage *trend* is
 the `clientLineCoverage` / `serverLineCoverage` Indicators (`keel indicators`) — record a new datapoint
 with `keel record-measurement` after a meaningful change.
@@ -37,7 +35,7 @@ with `keel record-measurement` after a meaningful change.
 
 - **Client:** `@vitest/coverage-v8` is a dev-dep; just `npm run test:cov`. v8 instrumentation slows
   CPU-heavy tests ~10×, so the config raises `testTimeout` to 30 s (these are correctness tests, not
-  perf assertions — those are in `vitest.perf.config.ts`).
+  perf assertions — those are in `vitest.perf.config.mts`).
 - **Server:** needs `rustup component add llvm-tools-preview` + `cargo install cargo-llvm-cov` once,
   then `cargo llvm-cov --summary-only`.
 
@@ -116,7 +114,7 @@ Previously, `vitest 2.1.9` predated Node 24 and its v8 coverage provider crashed
 under `fileParallelism: false` (exit 127, no summary). Fixed by bumping to **vitest 3** (+
 `@vitest/coverage-v8` 3), which supports Node 24 — `npm run test:cov` now runs cleanly locally (388
 tests, EXIT 0). All prior floors held across the major bump (no test-API breakage). CI already ran fine
-on its pinned Node 22; it's now aligned to the same major.
+on its pinned Node; CI now runs Node 26 and vitest 5 (floors re-baselined, D0118).
 
 ## Property-based testing (D0030, `property-based-testing` skill)
 

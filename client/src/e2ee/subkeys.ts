@@ -1,9 +1,9 @@
 // Content subkeys from VK (D0099, spec §4.1): HKDF-SHA256 with vault_id as salt, never the KDF salt, so a
 // later re-wrap that rotates the KDF salt leaves every frame and every cid valid. The codec tag is a
 // public name for the key, used as the codec id, the cache namespace and the base key (spec §4.2).
-import { hkdf } from "@noble/hashes/hkdf";
-import { hmac } from "@noble/hashes/hmac";
-import { sha256 } from "@noble/hashes/sha2";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
 import { buf, concat, hex, utf8 } from "./bytes";
 
 const INFO_ENC = utf8("selfsync/e2ee/v1/chunk-enc");

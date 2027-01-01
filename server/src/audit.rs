@@ -152,7 +152,6 @@ mod tests {
 // NOTE: this trusts the proxy to set XFF honestly, which is the documented deployment contract.
 pub struct ClientIp(pub String);
 
-#[axum::async_trait]
 impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
     type Rejection = std::convert::Infallible;
     async fn from_request_parts(parts: &mut Parts, _st: &S) -> Result<Self, Self::Rejection> {

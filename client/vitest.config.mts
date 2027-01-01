@@ -19,7 +19,7 @@ export default defineConfig({
     fileParallelism: false,
     // v8 coverage instrumentation slows CPU-heavy tests (large-download streaming, big-file
     // integration) by up to ~10×, which trips the 5000 ms default. These are correctness tests, not
-    // perf assertions (those live in vitest.perf.config.ts), so give them generous headroom — unit
+    // perf assertions (those live in vitest.perf.config.mts), so give them generous headroom — unit
     // tests still finish in milliseconds, so the wall-clock cost is nil.
     testTimeout: 30000,
     hookTimeout: 30000,
@@ -36,18 +36,14 @@ export default defineConfig({
       exclude: ["src/**/*.d.ts"],
       reporter: ["text-summary", "json-summary", "html"],
       reportsDirectory: "./coverage",
-      // FLOORS — ratcheted from CI's authoritative measurement (Node 22, full suite incl. the main.ts
-      // action-body tests): lines/stmts 75.96%, branches 84.15%, funcs 66.49%. Each set a hair below
-      // measured to absorb run-to-run variance. Ratchet UPWARD only as further gaps close; never lower a
-      // floor to make a red run pass. A drop below any floor fails the run — the guard against silent
-      // erosion. (Trail: 901368e baseline 67.49/56.33/83.48 → Phase 1 74.74/64.43/83.91 → +batchC now.)
-      // branches held at 83 (not 84): the batch-C gain was only ~0.2pt, and integration-spec timing can
-      // nudge which branches execute run-to-run — too tight a branch floor would flake CI for no benefit.
+      // FLOORS (D0118). coverage-v8 5 counts differently from 3.x (same tests, same code: branches
+      // 87.06% -> 70.05%), so the floors were re-baselined on its scale: lines 78.96, statements 74.29,
+      // branches 70.05, functions 70.96. Ratchet UPWARD only; never lower a floor to pass a red run.
       thresholds: {
-        lines: 75,
-        functions: 66,
-        branches: 83,
-        statements: 75,
+        lines: 78,
+        functions: 70,
+        branches: 69,
+        statements: 73,
       },
     },
   },

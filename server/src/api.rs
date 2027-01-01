@@ -31,7 +31,6 @@ const MAX_CHUNK_BYTES: usize = 1024 * 1024;
 #[derive(Clone, Copy, Debug)]
 pub struct E2eeHeader(pub bool);
 
-#[axum::async_trait]
 impl<S: Send + Sync> axum::extract::FromRequestParts<S> for E2eeHeader {
     type Rejection = std::convert::Infallible;
     async fn from_request_parts(parts: &mut axum::http::request::Parts, _st: &S) -> Result<Self, Self::Rejection> {

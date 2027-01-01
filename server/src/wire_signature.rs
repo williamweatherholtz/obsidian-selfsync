@@ -165,7 +165,7 @@ fn fields_from_schema(root: &Value) -> Vec<Value> {
 
 /// The normalized field list for one wire type T, from its schemars-generated root schema.
 fn type_fields<T: JsonSchema>() -> Vec<Value> {
-    let root = schemars::gen::SchemaGenerator::default().into_root_schema_for::<T>();
+    let root = schemars::SchemaGenerator::default().into_root_schema_for::<T>();
     let v = serde_json::to_value(root).expect("schema serializes");
     fields_from_schema(&v)
 }
@@ -230,7 +230,8 @@ pub fn signature_hash() -> &'static str {
         use sha2::{Digest, Sha256};
         let mut h = Sha256::new();
         h.update(signature_json().as_bytes());
-        format!("sha256:{:x}", h.finalize())
+        let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        format!("sha256:{hex}")
     })
 }
 

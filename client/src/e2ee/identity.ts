@@ -2,8 +2,8 @@
 // frame stream, which the server verifies. cid is HMAC(k_id, u32le(len f) || f || pt) with f the
 // case-folded path, which only clients compute and verify on every pull. f folds by case only, never
 // by normalisation, so one f names one server row (the server's fold is Rust to_lowercase).
-import { hmac } from "@noble/hashes/hmac";
-import { sha256 } from "@noble/hashes/sha2";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
 import { identityKey } from "../pathidentity";
 import { hex, u32le, utf8 } from "./bytes";
 

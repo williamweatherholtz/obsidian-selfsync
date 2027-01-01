@@ -202,7 +202,7 @@ async fn serve_socket(mut socket: WebSocket, mut rx: Receiver<u64>, _guard: Conn
                     // change/version metadata (HTTP reads already re-authorize per request).
                     if !session_alive(&st, &owner, &vault, &user, &token) { break; }
                     let msg = format!("{{\"type\":\"changed\",\"version\":{version}}}");
-                    if socket.send(Message::Text(msg)).await.is_err() { break; }
+                    if socket.send(Message::Text(msg.into())).await.is_err() { break; }
                 }
                 // Client fell behind the 256-deep channel: don't drop the socket — nudge
                 // a full incremental catch-up (the client re-polls changes(since)). Re-check the
@@ -219,7 +219,7 @@ async fn serve_socket(mut socket: WebSocket, mut rx: Receiver<u64>, _guard: Conn
                 // R15 sec#3: also re-validate the session on each ping — catches a revocation during a
                 // quiet period (no notifications flowing) so an idle revoked socket still tears down.
                 if !session_alive(&st, &owner, &vault, &user, &token) { break; }
-                if socket.send(Message::Ping(Vec::new())).await.is_err() { break; }
+                if socket.send(Message::Ping(Default::default())).await.is_err() { break; }
                 // crit-round (residual: WS half-open liveness): also send an APPLICATION heartbeat the
                 // client can see. Browsers auto-answer protocol Ping frames without surfacing them to
                 // JS, so the client can't tell a half-open socket from a quiet one via our Pings. This

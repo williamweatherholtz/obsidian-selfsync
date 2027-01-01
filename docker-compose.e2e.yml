@@ -17,7 +17,7 @@ services:
     # (no host port published — only the e2e container talks to it, over the compose network)
 
   e2e:
-    image: node:20-bookworm-slim
+    image: node:26-trixie-slim
     working_dir: /app/client
     environment:
       SYNC_SERVER_URL: http://server:8080

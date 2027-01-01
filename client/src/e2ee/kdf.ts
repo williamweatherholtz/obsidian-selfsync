@@ -2,9 +2,9 @@
 // stores. The Argon2id output is never a cipher key: k_wrap and k_check derive from it by HKDF with
 // vault_id as salt. The absolute ceiling is a constant, twice the maximum default, and a keyring above
 // it is refused before any derivation, so a lying server cannot exhaust a phone (spec §4.4).
-import { argon2idAsync } from "@noble/hashes/argon2";
-import { hkdf } from "@noble/hashes/hkdf";
-import { sha256 } from "@noble/hashes/sha2";
+import { argon2idAsync } from "@noble/hashes/argon2.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8 } from "./bytes";
 
 export interface KdfCost { m_kib: number; t: number; p: number }

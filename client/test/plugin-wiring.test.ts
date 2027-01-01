@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-// "obsidian" is aliased to test/obsidian-stub.ts (see vitest.config.ts).
+// "obsidian" is aliased to test/obsidian-stub.ts (see vitest.config.mts).
 import SelfSyncPlugin, { ApiClient } from "../src/main";
 import { VaultIo, SyncApi } from "../src/sync";
 import { CLIENT_API_VERSION, FileMeta } from "../src/protocol";

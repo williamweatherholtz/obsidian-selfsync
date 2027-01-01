@@ -1,4 +1,4 @@
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::{phc::PasswordHash, PasswordHasher, PasswordVerifier};
 use argon2::Argon2;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -11,8 +11,7 @@ use std::sync::OnceLock;
 fn dummy_hash() -> &'static str {
     static D: OnceLock<String> = OnceLock::new();
     D.get_or_init(|| {
-        let salt = SaltString::generate(&mut argon2::password_hash::rand_core::OsRng);
-        Argon2::default().hash_password(b"selfsync-dummy", &salt).unwrap().to_string()
+        Argon2::default().hash_password(b"selfsync-dummy").unwrap().to_string()
     })
 }
 
@@ -149,9 +148,8 @@ impl UserStore {
         if self.file.users.contains_key(user) {
             return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "user exists"));
         }
-        let salt = SaltString::generate(&mut argon2::password_hash::rand_core::OsRng);
         let hash = Argon2::default()
-            .hash_password(password.as_bytes(), &salt)
+            .hash_password(password.as_bytes())
             .map_err(|e| std::io::Error::other(format!("hash: {e}")))?
             .to_string();
         self.file.users.insert(user.to_string(), hash);
@@ -163,9 +161,8 @@ impl UserStore {
     // restart). No-op if the user doesn't exist — a deleted account is never resurrected.
     pub fn set_password(&mut self, user: &str, password: &str) -> std::io::Result<()> {
         if !self.file.users.contains_key(user) { return Ok(()); }
-        let salt = SaltString::generate(&mut argon2::password_hash::rand_core::OsRng);
         let hash = Argon2::default()
-            .hash_password(password.as_bytes(), &salt)
+            .hash_password(password.as_bytes())
             .map_err(|e| std::io::Error::other(format!("hash: {e}")))?
             .to_string();
         self.file.users.insert(user.to_string(), hash);
@@ -195,9 +192,8 @@ impl UserStore {
             hist.insert(0, old);
             hist.truncate(PASSWORD_HISTORY);
         }
-        let salt = SaltString::generate(&mut argon2::password_hash::rand_core::OsRng);
         let hash = Argon2::default()
-            .hash_password(password.as_bytes(), &salt)
+            .hash_password(password.as_bytes())
             .map_err(|e| std::io::Error::other(format!("hash: {e}")))?
             .to_string();
         self.file.users.insert(user.to_string(), hash);
@@ -303,6 +299,15 @@ impl UserStore {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    // Stored accounts hold PHC strings written by earlier releases (argon2 0.5). A library upgrade that
+    // stops verifying them locks every user out, so one such string is pinned here.
+    #[test]
+    fn phc_written_by_argon2_0_5_still_verifies() {
+        let phc = "$argon2id$v=19$m=19456,t=2,p=1$c2VsZnN5bmMtZml4dHVyZQ$vpC6SayJRPEQarR7E/yZiSLcmv7aahLMXXfsuHCdnZo";
+        assert!(verify_password(phc, "correct horse battery"));
+        assert!(!verify_password(phc, "wrong"));
+    }
 
     // CRITIQUE R+1 (issueBoolPredicatesNoRefinedType): SafeName is the parse-once boundary for names that
     // become filesystem path segments. Holding a SafeName PROVES validation (ns_dir requires it — an

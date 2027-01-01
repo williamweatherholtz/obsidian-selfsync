@@ -88,7 +88,7 @@ fn build(state: AppState, include_public: bool, include_admin: bool) -> Router {
         // port in the default split. Redeem is a distinct path (not /share-links/:id) to avoid a
         // matchit static-vs-param sibling conflict.
         .route("/api/share-links", post(admin::share_link_create).get(admin::share_link_list))
-        .route("/api/share-links/:id", axum::routing::delete(admin::share_link_revoke))
+        .route("/api/share-links/{id}", axum::routing::delete(admin::share_link_revoke))
         .route("/api/share-redeem", post(admin::share_link_redeem))
         // D0037 onboarding: PUBLIC (no login) — redeem a vault share link AS a new account. The valid
         // single-use link authorizes account creation even under Closed registration (link-as-invite).
@@ -108,28 +108,28 @@ fn build(state: AppState, include_public: bool, include_admin: bool) -> Router {
             .route("/api/vaults", get(vaults::list_vaults).post(vaults::create_vault))
             .route("/api/shared", get(api::shared_with_me).delete(api::leave_share)) // list / leave vaults shared WITH the caller
             // Own-vault sync routes: /api/v/{vault}/... (owner defaults to the caller).
-            .route("/api/v/:vault/changes", get(api::changes))
-            .route("/api/v/:vault/meta", get(api::file_meta))
-            .route("/api/v/:vault/chunks/missing", post(api::chunks_missing))
-            .route("/api/v/:vault/chunk/:hash", put(api::put_chunk).get(api::get_chunk))
-            .route("/api/v/:vault/commit", post(api::commit))
-            .route("/api/v/:vault/status", get(api::status))
-            .route("/api/v/:vault/reindex", post(api::reindex))
-            .route("/api/v/:vault/file", axum::routing::delete(api::delete_file))
+            .route("/api/v/{vault}/changes", get(api::changes))
+            .route("/api/v/{vault}/meta", get(api::file_meta))
+            .route("/api/v/{vault}/chunks/missing", post(api::chunks_missing))
+            .route("/api/v/{vault}/chunk/{hash}", put(api::put_chunk).get(api::get_chunk))
+            .route("/api/v/{vault}/commit", post(api::commit))
+            .route("/api/v/{vault}/status", get(api::status))
+            .route("/api/v/{vault}/reindex", post(api::reindex))
+            .route("/api/v/{vault}/file", axum::routing::delete(api::delete_file))
             // E2EE (D0102): the per-vault keyring the server stores but cannot open. Read grant; the one
             // route inside scoped() that is exempt from the x-selfsync-e2ee downgrade guard.
-            .route("/api/v/:vault/keyring", get(api::get_keyring))
+            .route("/api/v/{vault}/keyring", get(api::get_keyring))
             // Owner-qualified sync routes: /api/u/{owner}/{vault}/... — reach a vault owned by
             // someone else, gated by the share ACL. A distinct `/api/u/` prefix (not
             // `/api/v/{owner}/...`) avoids a matchit param-name conflict.
-            .route("/api/u/:owner/:vault/changes", get(api::changes))
-            .route("/api/u/:owner/:vault/meta", get(api::file_meta))
-            .route("/api/u/:owner/:vault/chunks/missing", post(api::chunks_missing))
-            .route("/api/u/:owner/:vault/chunk/:hash", put(api::put_chunk).get(api::get_chunk))
-            .route("/api/u/:owner/:vault/commit", post(api::commit))
-            .route("/api/u/:owner/:vault/status", get(api::status))
-            .route("/api/u/:owner/:vault/file", axum::routing::delete(api::delete_file))
-            .route("/api/u/:owner/:vault/keyring", get(api::get_keyring))
+            .route("/api/u/{owner}/{vault}/changes", get(api::changes))
+            .route("/api/u/{owner}/{vault}/meta", get(api::file_meta))
+            .route("/api/u/{owner}/{vault}/chunks/missing", post(api::chunks_missing))
+            .route("/api/u/{owner}/{vault}/chunk/{hash}", put(api::put_chunk).get(api::get_chunk))
+            .route("/api/u/{owner}/{vault}/commit", post(api::commit))
+            .route("/api/u/{owner}/{vault}/status", get(api::status))
+            .route("/api/u/{owner}/{vault}/file", axum::routing::delete(api::delete_file))
+            .route("/api/u/{owner}/{vault}/keyring", get(api::get_keyring))
             .route("/api/ws", get(ws::ws_handler));
     }
     if include_admin {
@@ -143,13 +143,13 @@ fn build(state: AppState, include_public: bool, include_admin: bool) -> Router {
             .route("/api/admin/vault", axum::routing::delete(admin::vault_delete)) // per-vault delete (RC-4)
             .route("/api/admin/prune-history", post(admin::prune_history)) // deliberate tombstone prune (tombstonePrune/D0019)
             .route("/api/admin/users", get(admin::users_list).post(admin::users_create))
-            .route("/api/admin/users/:name", axum::routing::delete(admin::users_delete))
-            .route("/api/admin/users/:name/admin", post(admin::admin_grant).delete(admin::admin_revoke)) // promote/demote (D0021)
-            .route("/api/admin/users/:name/password", post(admin::user_set_password)) // operator password reset (admin UX)
-            .route("/api/admin/users/:name/vaults", get(admin::owner_vaults))          // any account's vaults + health (folded repair)
+            .route("/api/admin/users/{name}", axum::routing::delete(admin::users_delete))
+            .route("/api/admin/users/{name}/admin", post(admin::admin_grant).delete(admin::admin_revoke)) // promote/demote (D0021)
+            .route("/api/admin/users/{name}/password", post(admin::user_set_password)) // operator password reset (admin UX)
+            .route("/api/admin/users/{name}/vaults", get(admin::owner_vaults))          // any account's vaults + health (folded repair)
             .route("/api/admin/registration", get(admin::registration_get).put(admin::registration_set))
             .route("/api/admin/invites", get(admin::invites_list).post(admin::invite_create))
-            .route("/api/admin/invites/:id", axum::routing::delete(admin::invite_delete));
+            .route("/api/admin/invites/{id}", axum::routing::delete(admin::invite_delete));
     }
     // Requests are small: one CDC chunk (~64 KiB) or a JSON metadata body. Cap the buffered body at
     // 16 MiB so a client can't force the server to buffer a huge body in RAM.

@@ -288,7 +288,7 @@ describe("E1 (6) file identity", () => {
     const f1 = await encodeChunk(keys, pt.subarray(0, 2500));
     const f2 = await encodeChunk(keys, pt.subarray(2500));
     const joined = new Uint8Array(f1.length + f2.length); joined.set(f1); joined.set(f2, f1.length);
-    const { sha256 } = await import("@noble/hashes/sha2");
+    const { sha256 } = await import("@noble/hashes/sha2.js");
     expect(fileHash([f1, f2])).toBe(hex(sha256(joined)));
   });
 });

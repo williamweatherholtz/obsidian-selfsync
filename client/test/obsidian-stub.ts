@@ -1,4 +1,4 @@
-// Test-only stub for the "obsidian" module (aliased in vitest.config.ts). Two modes, chosen at load
+// Test-only stub for the "obsidian" module (aliased in vitest.config.mts). Two modes, chosen at load
 // by whether a DOM is present:
 //  - node env (no `document`): a no-op chainable surface — enough to instantiate the plugin and
 //    exercise orchestration wiring (plugin-wiring.test.ts etc.). Unchanged behavior.

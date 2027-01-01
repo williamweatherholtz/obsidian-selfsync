@@ -86,9 +86,8 @@ fn base32_decode(s: &str) -> Option<Vec<u8>> {
 
 // A fresh random base32 TOTP secret (160-bit, the RFC-recommended size).
 pub fn generate_secret() -> String {
-    use argon2::password_hash::rand_core::RngCore;
     let mut bytes = [0u8; 20];
-    argon2::password_hash::rand_core::OsRng.fill_bytes(&mut bytes);
+    getrandom::fill(&mut bytes).expect("OS random source");
     base32_encode(&bytes)
 }
 
@@ -135,10 +134,9 @@ pub fn hash_recovery(code: &str) -> String {
     Sha256::digest(code.trim().to_uppercase().as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 pub fn generate_recovery_codes(n: usize) -> Vec<String> {
-    use argon2::password_hash::rand_core::RngCore;
     (0..n).map(|_| {
         let mut bytes = [0u8; 10];
-        argon2::password_hash::rand_core::OsRng.fill_bytes(&mut bytes);
+        getrandom::fill(&mut bytes).expect("OS random source");
         base32_encode(&bytes) // ~16 base32 chars, unambiguous
     }).collect()
 }

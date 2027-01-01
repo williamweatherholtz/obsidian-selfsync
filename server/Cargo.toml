@@ -12,25 +12,24 @@ name = "selfsync-server"
 path = "src/main.rs"
 
 [dependencies]
-axum = { version = "0.7", features = ["ws"] }
+axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["full"] }
-tower-http = { version = "0.5", features = ["cors", "limit"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # schemars derives a serde-accurate JSON Schema from the wire types (D0042). It is the single source
 # of truth for the client<->server wire-contract SIGNATURE: the compat check + CI drift gate are
 # computed from the actual serialized shapes, never a hand-maintained doc.
-schemars = "0.8"
-blake3 = "1"
-sha2 = "0.10"
-argon2 = { version = "0.5", features = ["std"] }
+schemars = "1"
+sha2 = "0.11"
+argon2 = "0.6"
+# OS randomness for TOTP secrets and recovery codes (argon2 0.6 no longer re-exports an RNG).
+getrandom = "0.4"
 uuid = { version = "1", features = ["v4"] }
-walkdir = "2"
 # The server's same-file rule folds Unicode normalisation (NFC) before case (D0116, issue006), so an NFC
 # and an NFD spelling of one name cannot both be live. index_store::fold_key is the ONE fold function.
 unicode-normalization = "0.1"
 # Embedded SQLite (bundled = compiled in, no system dep) — the per-vault index store (D0018).
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 # Leveled logging via the `log` façade; env_logger reads the LOG_LEVEL env var (set in compose) so
 # the report level is runtime-configurable. Levels are real (error/warn/info/debug), not baked into
 # message strings.
@@ -38,7 +37,7 @@ log = "0.4"
 env_logger = "0.11"
 
 [dev-dependencies]
-reqwest = { version = "0.12", features = ["json"] }
-tokio-tungstenite = "0.23"
+reqwest = { version = "0.13", features = ["json"] }
+tokio-tungstenite = "0.30"
 futures-util = "0.3"
 tempfile = "3"
