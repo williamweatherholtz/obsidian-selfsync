@@ -103,7 +103,7 @@ package IssuesAi {
         :>> discoveredInField = false;
         :>> severity = Severity::Low;
     }
-    #Resolves dependency from e2eeVaultKeyRotation to issue015;
+    #Resolves dependency from shareRevokeKeyNotice to issue015;
 
     part issue016 : Issue {
         :>> id = "43d95dd3-d7c1-4eff-936d-81585a220f00";
