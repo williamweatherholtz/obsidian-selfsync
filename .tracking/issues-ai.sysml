@@ -335,4 +335,37 @@ package IssuesAi {
         :>> severity = Severity::Medium;
     }
     #Resolves dependency from conclusiveGuardTests to issue036;
+
+    part issue037 : Issue {
+        :>> id = "02b1c850-1ffd-4bd7-9ad0-dc749b8cc1c9";
+        :>> title = "A new file in a re-capitalised folder splits the folder on the server";
+        :>> createdAt = "2027-01-02";
+        :>> createdBy = "ai";
+        :>> description = "Gap left by issueCasePathDivergence, ticked by the owner on the ruling sheet of 2027-01-02. On a case-insensitive filesystem, a new file in a folder whose capitals differ from the server has no whole-path match, so it is pushed under the local spelling. The server then holds two spellings of one folder, which a Linux peer sees as two folders.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Medium;
+    }
+    #Resolves dependency from caseFolderCanonicalNewFiles to issue037;
+
+    part issue038 : Issue {
+        :>> id = "e8fcdeaf-20df-442c-b489-0ed40ecd0887";
+        :>> title = "Combined folders have no test in real Obsidian";
+        :>> createdAt = "2027-01-02";
+        :>> createdBy = "ai";
+        :>> description = "Gap left by issueMountBaseIsolation, ticked by the owner on the ruling sheet of 2027-01-02. Combined folders (mounts) are tested headlessly only. No test runs one in real Obsidian, so a fault in the event, restart or persistence wiring that mixes the sync records of the two vaults would not be caught.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Medium;
+    }
+    #Resolves dependency from mountsRealObsidianE2e to issue038;
+
+    part issue039 : Issue {
+        :>> id = "2eb1e030-60b1-462e-b807-31763e049227";
+        :>> title = "Combined folder sync records were not saved, causing conflict copies after a restart";
+        :>> createdAt = "2027-01-02";
+        :>> createdBy = "ai";
+        :>> description = "Found by the new real-Obsidian spec for combined folders. Since 2026-09-16 (3561e58) persist() returns early unless the state was marked changed, and eight direct callers never marked it, so their write was skipped. A combined folder (mount) pass is one of them: its sync records reached data.json only when something unrelated saved. After a restart the stale records made the next edit from the source a conflict copy, which then synced to the source vault. No note is lost. The held-deletion, held-push and keep-my-edit actions had the same gap.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::High;
+    }
+    #Resolves dependency from mountRecordsSaved to issue039;
 }
