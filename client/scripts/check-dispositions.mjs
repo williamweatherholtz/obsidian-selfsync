@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /** @param {string} model every model file, joined @returns {{edges: number, faults: string[]}} */
 export function checkDispositions(model) {
   const text = model.replace(/^\s*\/\/.*$/gm, "");
-  const ai = new Set([...text.matchAll(/\bpart\s+(\w+)\s*:\s*Actor\s*\{[^}]*ActorKind::ai/g)].map((m) => m[1]));
+  const people = new Set([...text.matchAll(/\bpart\s+(\w+)\s*:\s*Person\b/g)].map((m) => m[1]));
   const edges = [...text.matchAll(/#Dispositions\s+dependency\s+from\s+(\w+)\s+to\s+(\w+)/g)];
   const faults = [];
   for (const [, test, finding] of edges) {
@@ -16,7 +16,7 @@ export function checkDispositions(model) {
     const by = last?.match(/judgedBy\s*=\s*"(\w+)"/)?.[1];
     if (!last) faults.push(`${test} closes ${finding}, but nobody has judged it`);
     else if (!/outcome\s*=\s*VerdictKind::pass\b/.test(last)) faults.push(`${test} closes ${finding}, but its latest verdict is not a pass`);
-    else if (!by || ai.has(by)) faults.push(`${test} closes ${finding}, but its verdict is ${by ?? "nobody"}'s, not a person's`);
+    else if (!by || !people.has(by)) faults.push(`${test} closes ${finding}, but its verdict is ${by ?? "nobody"}'s, not a person's`);
   }
   return { edges: edges.length, faults };
 }

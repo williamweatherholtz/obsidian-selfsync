@@ -12,7 +12,7 @@ const EXTS = ["", ".ts", ".tsx", ".js", ".mjs", ".json", "/index.ts"];
 
 export function missingImports(file, source, exists = existsSync) {
   const out = [];
-  for (const m of source.matchAll(/^\s*import\s[^;]*?\sfrom\s+["'](\.{1,2}\/[^"']+)["']/gm)) {
+  for (const m of source.matchAll(/^\s*(?:import|export)\s(?:[^;"']*?\sfrom\s+)?["'](\.{1,2}\/[^"']+)["']/gm)) {
     const spec = m[1];
     const base = resolve(dirname(file), spec);
     if (!EXTS.some((e) => exists(base + e))) out.push(spec);

@@ -456,6 +456,8 @@ async fn vault_with_orphaned_files_auto_reindexes_on_first_access() {
     let vroot = dir.path().join("admin").join("broken");
     std::fs::create_dir_all(vroot.join("vault")).unwrap();
     std::fs::write(vroot.join("vault").join("seed.md"), b"survivor").unwrap();
+    let edited = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    std::fs::File::options().write(true).open(vroot.join("vault").join("seed.md")).unwrap().set_modified(edited).unwrap();
 
     let state = AppState::for_test(dir.path());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -476,5 +478,6 @@ async fn vault_with_orphaned_files_auto_reindexes_on_first_access() {
     // changes serves normally and advertises the materialized file.
     let ch: ChangesResponse = c.get(format!("{base}/api/v/broken/changes?since=0"))
         .bearer_auth(&tok).send().await.unwrap().json().await.unwrap();
-    assert!(ch.upserts.iter().any(|m| m.path == "seed.md"));
+    let seed = ch.upserts.iter().find(|m| m.path == "seed.md").expect("the file is advertised");
+    assert_eq!(seed.mtime, 1_700_000_000, "the rebuilt row keeps when the file was last edited");
 }

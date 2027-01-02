@@ -54,7 +54,9 @@ describe("reencryptVault", () => {
     expect(src.rows.get("big.txt")!.chunks.length, "more than one window of chunks").toBeGreaterThan(4);
     for (const [p, t] of [["a.md", "hello"], ["big.txt", big], ["empty.md", ""]]) {
       expect(await dst.text(to, p) === t, p).toBe(true);
-      expect(dst.rows.get(p)).toMatchObject({ size: t.length, mtime: 7, cid: await to.fileIdentity(p, enc(t)) });
+      const row = dst.rows.get(p)!;
+      expect(row).toMatchObject({ size: t.length, mtime: 7, cid: await to.fileIdentity(p, enc(t)) });
+      expect(row.hash, "the server checks this against the chunks it holds").toBe(await to.fileHash(row.chunks.map((h) => dst.chunks.get(h)!)));
       expect(ids.get(src.rows.get(p)!.cid!)).toBe(dst.rows.get(p)!.cid);
     }
     expect(files).toBe(3);
@@ -110,11 +112,20 @@ describe("reencryptVault", () => {
   });
 
   it("gives up on a vault that never settles", async () => {
-    const src = new Mem(); await src.put(from, "a.md", "a");
-    await expect(reencryptVault(job(src, new Mem(), async () => false))).rejects.toThrow(/kept changing/);
+    const src = new Mem(), swap = vi.fn(async () => false); await src.put(from, "a.md", "a");
+    await expect(reencryptVault(job(src, new Mem(), swap))).rejects.toThrow(/kept changing/);
+    expect(swap).toHaveBeenCalledTimes(10);
+  });
+
+  it("tries a failing file three times, then stops without asking for the swap", async () => {
+    const src = new Mem(), swap = vi.fn(async () => true); await src.put(from, "a.md", "a");
+    const get = vi.spyOn(src, "getChunk").mockRejectedValue(new Error("offline"));
+    await expect(reencryptVault(job(src, new Mem(), swap))).rejects.toThrow("offline");
+    expect(get).toHaveBeenCalledTimes(3); expect(swap).not.toHaveBeenCalled();
   });
 
   it("the copy has one fixed, reserved name per vault", () => {
+    expect(ROTATE_ENDPOINT, "as the server lists it").toBe("POST /api/v/:vault/rotate");
     expect(stagingName("notes")).toBe(stagingName("notes"));
     expect(stagingName("notes")).not.toBe(stagingName("other"));
     expect(stagingName("x".repeat(64))).toMatch(/^\.rotate-[0-9a-f]{16}$/);

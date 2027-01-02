@@ -340,6 +340,16 @@ async fn after_a_rotation_only_a_device_that_names_the_new_key_is_served() {
     let at = st.vault("admin", "enc").unwrap().vault.read().unwrap().version();
     assert_eq!(rotate(&base, &bob, "enc", ".rotate-x", old, at).await, 404, "a collaborator has no route to the owner's vault");
     assert_eq!(rotate(&base, &tok, "enc", "enc", old, at).await, 400);
+    for (vault, staging) in [("enc", ".rotate-a/../x"), ("enc", "other"), ("..%2Fenc", ".rotate-x")] {
+        assert_eq!(rotate(&base, &tok, vault, staging, old, at).await, 400, "{vault} <- {staging}");
+    }
+    for (vault, staging) in [("enc", ".rotate-none"), ("none", ".rotate-x")] {
+        assert_eq!(rotate(&base, &tok, vault, staging, old, at).await, 404, "{vault} <- {staging}");
+    }
+    assert_eq!(upload(&base, &tok, "/api/v/enc", None, "late.md", 5).await.0, 200);
+    let at = st.vault("admin", "enc").unwrap().vault.read().unwrap().version();
+    assert_eq!(rotate(&base, &tok, "enc", ".rotate-x", old, at).await, 400, "the copy lacks late.md");
+    assert_eq!(upload(&base, &tok, "/api/v/.rotate-x", Some(new), "late.md", 6).await.0, 200);
     assert_eq!(rotate(&base, &tok, "enc", ".rotate-x", old, at + 1).await, 409);
     assert_eq!(rotate(&base, &tok, "enc", ".rotate-x", old, at).await, 200);
     assert_eq!(rotate(&base, &tok, "enc", ".rotate-x", old, at).await, 404, "a repeat finds no copy and changes nothing");
@@ -351,4 +361,52 @@ async fn after_a_rotation_only_a_device_that_names_the_new_key_is_served() {
     assert_eq!(upload(&base, &bob, "/api/u/admin/enc", Some(new), "b.md", 4).await.0, 200);
     let r = reqwest::Client::new().get(format!("{base}/api/u/admin/enc/keyring")).bearer_auth(&bob).send().await.unwrap();
     assert_eq!(r.text().await.unwrap(), new_ring, "any device can still read which key applies");
+}
+
+// Key rotation (D0125) below the HTTP surface: what the swap itself refuses, whatever the route let through.
+fn rotation_pair(st: &AppState) -> (String, String) {
+    for (name, id, seed) in [("notes", "old", 1u8), (".rotate-notes", "new", 2)] {
+        let h = st.create_vault("admin", name, Some(format!("{{\"vault_id\":\"{id}\"}}").as_bytes())).unwrap();
+        let f = frame(4, seed); let hash = sha256_hex(&f);
+        let mut v = h.vault.write().unwrap();
+        v.put_chunk(&hash, &f).unwrap();
+        v.commit(selfsync_server::protocol::CommitRequest { path: "a.md".into(), hash: hash.clone(), size: 4, chunks: vec![hash], cid: Some("ab".repeat(32)), ..Default::default() }, "admin").unwrap();
+    }
+    ("notes".into(), ".rotate-notes".into())
+}
+fn ver(st: &AppState, v: &str) -> u64 { st.vault("admin", v).unwrap().vault.read().unwrap().version() }
+
+#[test]
+fn rotate_vault_refuses_itself_a_plain_side_the_same_key_and_a_vault_that_is_not_ready() {
+    let dir = tempfile::tempdir().unwrap();
+    let st = AppState::for_test(dir.path());
+    let (v, s) = rotation_pair(&st);
+    st.create_vault("admin", "plain", None).unwrap();
+    st.create_vault("admin", "samekey", Some(b"{\"vault_id\":\"old\"}")).unwrap();
+    st.create_vault("admin", "nokey", Some(b"{}")).unwrap();
+    for (from, to, why) in [(&v[..], &v[..], "invalid vault name"), ("plain", &s[..], "under a new key"), (&v[..], "plain", "under a new key"),
+        (&v[..], "samekey", "under a new key"), (&v[..], "nokey", "under a new key")] {
+        let e = st.rotate_vault("admin", from, to, "old", ver(&st, from)).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput, "{from} <- {to}");
+        assert!(e.to_string().contains(why), "{from} <- {to}: {e}");
+    }
+    for retired in ["notes", ".rotate-notes"] {
+        let dir = tempfile::tempdir().unwrap();
+        let st = AppState::for_test(dir.path());
+        let (v, s) = rotation_pair(&st);
+        let at = ver(&st, &v);
+        st.vault("admin", retired).unwrap().vault.write().unwrap().retire().unwrap();
+        let e = st.rotate_vault("admin", &v, &s, "old", at).unwrap_err();
+        assert!(e.to_string().contains("not ready"), "{retired}: {e}");
+    }
+}
+
+#[test]
+fn a_rotation_wakes_connected_devices_with_the_version_the_vault_now_has() {
+    let dir = tempfile::tempdir().unwrap();
+    let st = AppState::for_test(dir.path());
+    let (v, s) = rotation_pair(&st);
+    let mut woken = st.vault("admin", &v).unwrap().tx.subscribe();
+    st.rotate_vault("admin", &v, &s, "old", ver(&st, &v)).unwrap();
+    assert_eq!(woken.try_recv().unwrap(), ver(&st, &v));
 }
