@@ -320,6 +320,23 @@ export async function waitForVaultReady(page: Page): Promise<void> {
     if (!acted) break;
   }
   await page.waitForSelector(".workspace-ribbon", { timeout: 60_000 });
+  await closeSettings(page); // the trust step opens Settings
+}
+
+/** Obsidian 1.16 gives Settings a window of its own, older versions a modal: the page that shows it. */
+export async function settingsPage(page: Page): Promise<Page> {
+  for (let i = 0; i < 40; i++) {
+    for (const p of page.context().pages()) if (await p.locator(".vertical-tab-content").count().catch(() => 0)) return p;
+    await sleep(250);
+  }
+  throw new Error("no window shows the settings");
+}
+
+/** Close Settings and make `page` the active window again, because Obsidian opens dialogs in the active one. */
+export async function closeSettings(page: Page): Promise<void> {
+  await page.evaluate(() => (globalThis as unknown as { app: { setting: { close(): void } } }).app.setting.close());
+  await page.bringToFront();
+  await page.waitForFunction(() => { window.focus(); return (globalThis as unknown as { activeWindow: Window }).activeWindow === window; }, undefined, { timeout: 15_000 });
 }
 
 // ---------------------------------------------------------------------------------------------------

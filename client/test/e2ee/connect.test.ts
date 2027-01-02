@@ -198,7 +198,7 @@ describe("E3a (6) the connect flow over GET keyring", () => {
     const a = await pinFor(); const b = await pinFor();
     const p = await boot(spyApi({ found: true, text: b.text }), { e2ee: { "x|/notes":a.pin } });
     expect(blockedReason(p)).toBe(FailureKind.E2eeKeyringChanged);
-    expect(p.getLastIssue()).toMatch(/different vault id/);
+    expect(p.getLastIssue()).toMatch(/now uses a different key/);
     p.onunload();
     const q = await boot(spyApi({ found: true, text: "{not json" }), { e2ee: { "x|/notes":a.pin } });
     expect(blockedReason(q)).toBe(FailureKind.E2eeKeyringChanged);
@@ -475,7 +475,7 @@ describe("E3b review: re-enrol, the join modal, the define-off blocks, the delet
     const api = spyApi({ found: true, text: b.text });
     const p = await boot(api, { e2ee: { "x|/notes": a.pin } });
     expect(blockedReason(p)).toBe(FailureKind.E2eeUnsupportedBuild);
-    expect(p.getLastIssue()).toMatch(/key record changed/);
+    expect(p.getLastIssue()).toMatch(/encryption key was changed/);
     expect(p.getLastIssue()).toMatch(/Re-enrol needs encryption support/);
     api.setAnswer({ found: false }); await p.reconnect(); await flush();
     expect(blockedReason(p)).toBe(FailureKind.E2eeUnsupportedBuild);

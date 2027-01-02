@@ -148,8 +148,8 @@ device that must sync at once after a restart can use the "Reconnect now" comman
   access-controlled infrastructure.
 - **Encrypted vault (E2EE, D0096):** the server holds ciphertext only. It cannot read note
   content, and it cannot decrypt a backup. It still sees every file path, size, and change
-  time. A removed collaborator keeps any key they already hold until the owner rotates it
-  (rotation is a follow-up, D0108).
+  time. A removed collaborator keeps the key they already hold until the owner changes it (see
+  "Changing the key" below).
 
 ## End-to-end encrypted vaults
 
@@ -157,6 +157,23 @@ device that must sync at once after a restart can use the "Reconnect now" comman
 server stores one public key record per encrypted vault, `.keyring.json`, which wraps the vault
 key under a password-derived key. The record holds no secret on its own. SelfSync cannot reset
 the password. A lost password loses the vault content, and no operator action recovers it.
+
+**Changing the key (D0125).** Removing a person stops the server from serving them. To make their key
+useless as well, the owner opens "Share this vault" and chooses **Change key** with a new encryption
+password. It is also how to change the password.
+
+- The owner's device downloads every file, encrypts it under a new key into a hidden copy, and the
+  server swaps the copy in at once. Until the swap, nothing has changed for anyone. Other devices
+  can keep syncing meanwhile. What they change is copied too.
+- The server needs free disk space for a second copy of the vault while this runs.
+- Every other device stops with "encryption key was changed" and continues after **Re-enrol** with
+  the new password. Unsynced notes are kept and merged. A re-enrolled device merges as on first
+  contact, so a note deleted elsewhere while that device was offline can come back.
+- Unused share links are revoked. People who already have access keep it, and need the new password.
+- What a removed person downloaded earlier stays readable to them, and so do backups made before the
+  change if they can reach them.
+- If the device or server stops halfway, the old key stays in force. The server removes the
+  unfinished copy at its next start, and a repeated attempt replaces it.
 
 **Upgrade order: server first.** The first tagged server release that supports encrypted vaults
 is **1.33.0**. It stamps every vault it opens with index schema 4, encrypted or not. After that

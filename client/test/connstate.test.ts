@@ -16,6 +16,8 @@ describe("classifyConnectError — the corrected table (avoid BOTH strand and lo
   it("5xx and 408 → Transient; 503 → ServerDegraded", () => {
     for (const s of [500, 502, 504, 408]) expect(cls({ status: s })).toBe(FailureKind.Transient);
     expect(cls({ status: 503 })).toBe(FailureKind.ServerDegraded);
+    // D0125, the server's E2EE_KEY_CHANGED_MSG: reconnect at once, which shows the Re-enrol card
+    expect(cls({ status: 503, bodyHint: "this vault's encryption key was changed. Update the plugin" })).toBe(FailureKind.Transient);
   });
   it("429 → LockedOut, carrying Retry-After or defaulting to 60s", () => {
     expect(classifyConnectError(info({ status: 429, retryAfterSecs: 300 }))).toEqual({ kind: FailureKind.LockedOut, retryAfterSecs: 300 });

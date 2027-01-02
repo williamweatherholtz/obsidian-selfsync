@@ -69,4 +69,20 @@ package ProjectIntake20270101 {
         :>> text = "Accepted. Proceed";
         :>> saidBy = "wweatherholtz"; :>> saidAt = "2027-01-01"; :>> channel = StatementChannel::chat;
     }
+
+    part st030 : Statement {
+        :>> id = "1ba761ea-05e7-4b82-88dc-c91d416eae9a";
+        :>> title = "Accept D0113, D0114 and D0124";
+        :>> createdAt = "2027-01-01"; :>> createdBy = "ai";
+        :>> text = "Yes accept all. Proceed";
+        :>> saidBy = "wweatherholtz"; :>> saidAt = "2027-01-01"; :>> channel = StatementChannel::chat;
+    }
+
+    part st031 : Statement {
+        :>> id = "7843bf22-2311-4c32-a9a6-d45ad502f882";
+        :>> title = "Stop deferring; solve the open problems permanently";
+        :>> createdAt = "2027-01-01"; :>> createdBy = "ai";
+        :>> text = "You keep deferring and incurring technical debt. Solve these problems permanently";
+        :>> saidBy = "wweatherholtz"; :>> saidAt = "2027-01-01"; :>> channel = StatementChannel::chat;
+    }
 }

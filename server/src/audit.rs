@@ -54,6 +54,7 @@ pub mod action {
     pub const SHARE_LINK_REVOKE: AuditAction = AuditAction("share_link_revoke");
     pub const VAULT_CREATE: AuditAction = AuditAction("vault_create");
     pub const VAULT_DELETE: AuditAction = AuditAction("vault_delete");
+    pub const VAULT_KEY_ROTATE: AuditAction = AuditAction("vault_key_rotate");
     pub const VAULT_REINDEX: AuditAction = AuditAction("vault_reindex");
     pub const VAULT_PRUNE: AuditAction = AuditAction("vault_prune");
     pub const AUTHZ_DENIED: AuditAction = AuditAction("authz_denied");

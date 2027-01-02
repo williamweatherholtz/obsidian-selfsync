@@ -61,6 +61,8 @@ jobs:
         run: node scripts/check-version-sync.mjs
       - name: Assert an engine resync has not dropped project edits
         run: node scripts/check-project-edits.mjs
+      - name: Assert no finding is closed by a disposition nobody judged
+        run: node client/scripts/check-dispositions.mjs
 
   cargo-audit:
     runs-on: ubuntu-26.04

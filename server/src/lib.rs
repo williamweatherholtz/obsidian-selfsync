@@ -119,6 +119,8 @@ fn build(state: AppState, include_public: bool, include_admin: bool) -> Router {
             // E2EE (D0102): the per-vault keyring the server stores but cannot open. Read grant; the one
             // route inside scoped() that is exempt from the x-selfsync-e2ee downgrade guard.
             .route("/api/v/{vault}/keyring", get(api::get_keyring))
+            // Key rotation (D0125): own vault only, so a collaborator has no route to it.
+            .route("/api/v/{vault}/rotate", post(api::rotate_key))
             // Owner-qualified sync routes: /api/u/{owner}/{vault}/... — reach a vault owned by
             // someone else, gated by the share ACL. A distinct `/api/u/` prefix (not
             // `/api/v/{owner}/...`) avoids a matchit param-name conflict.

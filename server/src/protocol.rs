@@ -162,6 +162,16 @@ pub struct CreateVaultRequest {
     pub keyring: Option<String>,
 }
 
+// Key rotation (D0125): swap an encrypted vault for its re-encrypted copy. `staging` is the vault the owner's
+// device filled (reserved name, hidden from every list). The swap is a compare-and-swap on the key the vault
+// holds now AND on the version the copy was taken at, so neither a second rotation nor a concurrent edit is lost.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, schemars::JsonSchema)]
+pub struct RotateKeyRequest {
+    pub staging: String,
+    pub from_vault_id: String,
+    pub expected_version: u64,
+}
+
 // Per-vault health, surfaced so a client never treats a degraded/empty manifest as
 // authoritative: status "ready" = normal; "error" = index corrupt, sync ops 503 until
 // an operator reindexes. `detail` is a human-readable reason (empty when ready).

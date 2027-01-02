@@ -323,6 +323,11 @@ pub struct Vault {
     // E2EE (spec section 4.5): the named reason of the last ABORTED rebuild-from-disk, cleared by the next
     // rebuild that succeeds. The status detail carries it; GET keyring reads it for the no-sidecar case.
     abort_reason: Option<String>,
+    // Key rotation (D0125), all read once at open. `key_id` is the keyring's public vault_id, `key_rotated` says
+    // the key replaced an older one, and `retired` marks a handle whose directory was swapped away.
+    key_id: Option<String>,
+    key_rotated: bool,
+    retired: bool,
 }
 
 // The named abort reason starts with this when the cause is a missing sidecar over frame-shaped files, so
@@ -342,6 +347,47 @@ impl Vault {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e),
         }
+    }
+    /// Present when this vault's key replaced an older one (D0125). Lives beside the keyring, so it survives a
+    /// rebuilt index.
+    pub fn key_rotated_path(root: &Path) -> PathBuf { root.join(".key-rotated") }
+    /// The one keyring field the server reads: the public id of the key. Never a secret.
+    fn read_key_id(root: &Path) -> Option<String> {
+        let b = std::fs::read(Self::keyring_path(root)).ok()?;
+        serde_json::from_slice::<serde_json::Value>(&b).ok()?.get("vault_id")?.as_str().map(str::to_string)
+    }
+    pub fn key_id(&self) -> Option<&str> { self.key_id.as_deref() }
+    /// Does a request holding `key` (None: a plugin that predates rotation) hold this vault's current key?
+    /// A plugin that names no key is still served until the first rotation.
+    pub fn accepts_key(&self, key: Option<&str>) -> bool {
+        match key {
+            Some(k) => self.key_id.as_deref().is_none_or(|cur| cur == k),
+            None => !self.key_rotated,
+        }
+    }
+    /// path -> plaintext size of every live file (the rotation's completeness check).
+    pub fn manifest(&self) -> std::io::Result<std::collections::BTreeMap<String, u64>> {
+        Ok(self.index.changes(0)?.upserts.into_iter().map(|m| (m.path, m.size)).collect())
+    }
+    /// Ready this re-encrypted copy to replace a vault at `past_version`: no client cursor may see the version go
+    /// back, and the marker refuses a plugin that cannot name its key. Both must be durable before the swap.
+    pub fn prepare_as_rotated(&mut self, past_version: u64) -> std::io::Result<()> {
+        let v = self.version.max(past_version) + 1;
+        crate::atomicfile::atomic_write(&Self::version_hwm_path(&self.root), v.to_string().as_bytes())?;
+        crate::atomicfile::atomic_write(&Self::key_rotated_path(&self.root), b"1")
+    }
+    /// Close this handle for good: its directory is about to be renamed away. The database file is released (a
+    /// rename needs that on Windows) and every later operation by a request that still holds the handle fails, so
+    /// a write queued behind the swap can never land in the vault that took the name.
+    pub fn retire(&mut self) -> std::io::Result<()> {
+        self.index = SqliteIndex::open(Path::new(":memory:"))?;
+        self.state = VaultState::Corrupt;
+        self.abort_reason = Some(crate::error::E2EE_KEY_CHANGED_MSG.to_string());
+        self.retired = true;
+        Ok(())
+    }
+    fn refuse_retired(&self) -> std::io::Result<()> {
+        if self.retired { Err(std::io::Error::new(std::io::ErrorKind::InvalidData, crate::error::E2EE_KEY_CHANGED_MSG)) } else { Ok(()) }
     }
     fn has_sidecar(&self) -> bool { Self::keyring_path(&self.root).is_file() }
     /// The index `encrypted` flag, held in memory (spec section 4.4: never read from the sidecar).
@@ -427,6 +473,7 @@ impl Vault {
             version, history_floor,
             last_orphan_sweep: std::sync::Mutex::new(std::time::Instant::now()),
             encrypted, abort_reason: None,
+            key_id: Self::read_key_id(root), key_rotated: Self::key_rotated_path(root).is_file(), retired: false,
         };
         if v.state == VaultState::Ok { v.verify_and_gc(); } // startup GC already clears orphans, so the runtime timer starts now
         // D0022: AUTO-REPAIR where safe. If the index is unusable (empty-with-data / corrupt DB /
@@ -533,6 +580,7 @@ impl Vault {
     // lets an authorized operator drop those provably-lost entries so the REST of the vault can be
     // repaired instead of the whole repair bricking permanently.
     pub fn reindex(&mut self, force: bool) -> std::io::Result<()> {
+        self.refuse_retired()?;
         // Round-6 DI: capture whether the index was CORRUPT before we clear the flag. When it was NOT
         // corrupt (an operator running reindex on a healthy vault, which the docs allow), the index is
         // trustworthy and the chunk store is AUTHORITATIVE — prefer it over the bind-mount mirror,
@@ -815,6 +863,7 @@ impl Vault {
 
     pub fn has_chunk(&self, hash: &str) -> bool { self.store.has(hash) }
     pub fn put_chunk(&self, hash: &str, bytes: &[u8]) -> std::io::Result<()> {
+        self.refuse_retired()?;
         // E2EE (spec section 4.6): a keyring vault accepts only SSE1 frames. ErrorKind::Unsupported carries
         // "plaintext into an encrypted vault" to the API layer, which answers 422 with this body.
         if self.encrypted && crate::frame::parse_frame_header(bytes).is_none() {

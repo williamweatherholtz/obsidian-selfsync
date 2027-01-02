@@ -29,6 +29,11 @@ pub enum AppError {
 pub const E2EE_REQUIRED_MSG: &str =
     "vault is end-to-end encrypted. This client version does not support it. Update the plugin.";
 
+// Key rotation (D0125): the request names a key this vault no longer uses, or comes from a plugin too old to
+// name one. A 503, because every client answers it by reconnecting, and the reconnect reads the new keyring.
+pub const E2EE_KEY_CHANGED_MSG: &str =
+    "this vault's encryption key was changed. Update the plugin on this device if it is out of date, then enter the vault's new encryption password.";
+
 // Refusal ONE (spec section 4.4): the index says encrypted=1 but `.keyring.json` is gone. Path-free: names
 // the sidecar by its basename only. Also the body of GET keyring on an encrypted handle with no sidecar.
 pub const E2EE_KEYRING_MISSING_MSG: &str =

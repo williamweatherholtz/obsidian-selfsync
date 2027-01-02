@@ -110,7 +110,11 @@ pub struct AppState {
 // Test-only failpoint: make the next sidecar write in create_vault fail, so the "directory removed, tombstone
 // kept, a parked open gets NotFound" arm is pinned (spec section 4.4). Never compiled into the binary.
 #[cfg(test)]
-pub(crate) static FAIL_SIDECAR_WRITE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+thread_local! {
+    // Per thread, never process-wide: the suite runs in parallel, and a shared switch fails another test's create.
+    pub(crate) static FAIL_SIDECAR_WRITE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FAIL_ROTATE_SWAP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 // Max concurrent password-hash operations across all login/register requests. (SEC-2)
 pub const MAX_CONCURRENT_AUTH_HASHES: usize = 8;
@@ -125,6 +129,22 @@ pub const MAX_CONCURRENT_SMALL_COMMITS: usize = 32;
 // case) are unthrottled. 16 MiB matches the buffered-body ceiling.
 pub const COMMIT_LARGE_BYTES: u64 = 16 * 1024 * 1024;
 
+// Directory names inside a user's namespace that are the server's own (D0125), never listed as vaults: the
+// re-encrypted copy a device is filling, the old vault between the two renames of a swap, and removal leftovers.
+pub const ROTATE_PREFIX: &str = ".rotate-";
+const PARKED_PREFIX: &str = ".parked.";
+const TRASH_PREFIX: &str = ".trash.";
+pub fn is_internal_dir(name: &str) -> bool {
+    [ROTATE_PREFIX, PARKED_PREFIX, TRASH_PREFIX].iter().any(|p| name.starts_with(p))
+}
+// Rename first, so a removal that stops half way never leaves a partial vault under a name with a meaning.
+fn discard_dir(dir: &Path) {
+    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let trash = dir.with_file_name(format!("{TRASH_PREFIX}{n}"));
+    let target = if std::fs::rename(dir, &trash).is_ok() { trash.as_path() } else { dir };
+    if let Err(e) = std::fs::remove_dir_all(target) { log::warn!("[rotate] {} not removed ({e}); the next start retries", target.display()); }
+}
+
 impl AppState {
     pub fn new(cfg: Config) -> std::io::Result<Self> {
         std::fs::create_dir_all(&cfg.data_root)?;
@@ -134,6 +154,7 @@ impl AppState {
         if cfg.require_admin_mfa && !cfg.mfa_enabled {
             log::warn!("REQUIRE_ADMIN_MFA=1 but MFA is disabled (deprecated, D0038) — admin two-factor is NOT enforced. Set MFA_ENABLED=1 to restore MFA, or unset REQUIRE_ADMIN_MFA.");
         }
+        Self::recover_rotations(&cfg.data_root);
         let mut users = UserStore::open(&cfg.data_root.join(".users.json"))?;
         // Back-compat bootstrap: seed the configured account + its default vault
         // on a fresh store so existing single-user setups keep working.
@@ -293,15 +314,22 @@ impl AppState {
     // provisioning goes through POST /api/vaults (create_vault). Without this, any GET to a
     // sync route would lazily create+persist an arbitrary vault dir in the caller's namespace
     // (a self-namespaced junk-dir amplification). (protocol-6 auto-provision)
+    // A vault whose key swap is between its two renames still exists (D0125): the open then waits on the swap's lock.
     pub fn vault_exists(&self, user: &str, vault: &str) -> bool {
         match (SafeName::parse(user), SafeName::parse(vault)) {
-            (Some(u), Some(v)) => self.ns_dir(&u, &v).is_dir(),
+            (Some(u), Some(v)) => self.ns_dir(&u, &v).is_dir() || self.parked_dir(&u, &v).is_dir(),
             _ => false,
         }
     }
 
     // Vaults that exist on disk for a user (directories under DATA_ROOT/<user>).
     pub fn list_vaults(&self, user: &str) -> Vec<String> {
+        self.list_dirs(user).into_iter().filter(|n| !is_internal_dir(n)).collect()
+    }
+    pub fn list_staging(&self, user: &str) -> Vec<String> {
+        self.list_dirs(user).into_iter().filter(|n| n.starts_with(ROTATE_PREFIX)).collect()
+    }
+    fn list_dirs(&self, user: &str) -> Vec<String> {
         if !safe_name(user) { return vec![]; }
         let mut out = vec![];
         if let Ok(rd) = std::fs::read_dir(self.cfg.data_root.join(user)) {
@@ -369,6 +397,8 @@ impl AppState {
         // holds this lock can't be mid-create; a later create_vault clears it.
         self.deleted_vaults.lock().map_err(|_| std::io::Error::other("deleted_vaults lock poisoned"))?.insert(key.clone());
         if let Ok(mut map) = self.ns.lock() { map.remove(&key); }
+        let parked = self.parked_dir(&ownern, &vaultn);
+        if parked.exists() { discard_dir(&parked); } // never let a restart roll a deleted vault back into place
         let dir = self.ns_dir(&ownern, &vaultn);
         // Best-effort on the dir (crit R+1, issuePurgeDirNotBestEffort): grants+links are already revoked
         // (the security-relevant part) and the handle is evicted + tombstoned (a stale index can't be
@@ -435,7 +465,7 @@ impl AppState {
             let write = (|| -> std::io::Result<()> {
                 use std::io::Write;
                 #[cfg(test)]
-                if FAIL_SIDECAR_WRITE.load(std::sync::atomic::Ordering::SeqCst) {
+                if FAIL_SIDECAR_WRITE.get() {
                     return Err(std::io::Error::other("test failpoint: sidecar write failed"));
                 }
                 let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(Vault::keyring_path(&dir))?;
@@ -465,6 +495,104 @@ impl AppState {
             handle
         };
         Ok(cached)
+    }
+
+    fn parked_dir(&self, user: &SafeName, vault: &SafeName) -> std::path::PathBuf {
+        self.cfg.data_root.join(user.as_str()).join(format!("{PARKED_PREFIX}{}", vault.as_str()))
+    }
+
+    // Finish or undo a key swap a crash interrupted, and drop abandoned staging copies (D0125). Runs before any
+    // vault opens. Between the two renames the name is missing and the old vault is parked: put it back. After
+    // both, the new vault holds the name: the parked one is garbage.
+    fn recover_rotations(data_root: &Path) {
+        for user in std::fs::read_dir(data_root).into_iter().flatten().flatten().filter(|e| e.path().is_dir()) {
+            for e in std::fs::read_dir(user.path()).into_iter().flatten().flatten() {
+                let Ok(name) = e.file_name().into_string() else { continue; };
+                if let Some(vault) = name.strip_prefix(PARKED_PREFIX) {
+                    let home = user.path().join(vault);
+                    if home.exists() { discard_dir(&e.path()); continue; }
+                    match std::fs::rename(e.path(), &home) {
+                        Ok(()) => log::warn!("[rotate] {}: an interrupted key change was undone; the old key still applies", home.display()),
+                        Err(err) => log::error!("[rotate] {}: an interrupted key change could not be undone ({err}); rename {name} to {vault} by hand", home.display()),
+                    }
+                } else if name.starts_with(ROTATE_PREFIX) || name.starts_with(TRASH_PREFIX) {
+                    discard_dir(&e.path());
+                }
+            }
+        }
+    }
+
+    // Key rotation (D0125): swap `vault` for its re-encrypted copy `staging`, atomically to every observer. Both
+    // open locks are held (in key order; nothing else takes two) so no open interleaves, and both write locks, so a
+    // commit either lands before the version check or meets a retired handle. AlreadyExists is the 409: the vault
+    // moved on, or another rotation won. Any failure drops the cached handles, so the next access reopens from disk.
+    pub fn rotate_vault(&self, owner: &str, vault: &str, staging: &str, from_key: &str, expected_version: u64) -> std::io::Result<()> {
+        let conflict = |m: &str| std::io::Error::new(std::io::ErrorKind::AlreadyExists, m.to_string());
+        let (ownern, vaultn, stagingn) = match (SafeName::parse(owner), SafeName::parse(vault), SafeName::parse(staging)) {
+            (Some(o), Some(v), Some(s)) if v != s => (o, v, s),
+            _ => return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid vault name")),
+        };
+        self.vault(owner, vault)?;
+        self.vault(owner, staging)?;
+        let mut keys = [(owner.to_string(), vault.to_string()), (owner.to_string(), staging.to_string())];
+        keys.sort();
+        let reapers = {
+            let mut opens = self.opens.lock().map_err(|_| std::io::Error::other("opens lock poisoned"))?;
+            keys.clone().map(|key| OpenLockReaper {
+                opens: Arc::clone(&self.opens), key: key.clone(),
+                lock: Arc::clone(opens.entry(key).or_insert_with(|| Arc::new(Mutex::new(())))),
+            })
+        };
+        let first = reapers[0].lock.lock().map_err(|_| std::io::Error::other("open lock poisoned"))?;
+        let second = reapers[1].lock.lock().map_err(|_| std::io::Error::other("open lock poisoned"))?;
+        // The handles requests use now. Evicted or deleted in between: the device simply asks again.
+        let (old_h, new_h) = {
+            let map = self.ns.lock().map_err(|_| std::io::Error::other("namespace lock poisoned"))?;
+            let get = |v: &str| map.get(&(owner.to_string(), v.to_string())).cloned();
+            match (get(vault), get(staging)) { (Some(a), Some(b)) => (a, b), _ => return Err(conflict("the vault was reopened; try again")) }
+        };
+        let poisoned = |_| std::io::Error::other("vault lock poisoned");
+        let mut old = old_h.vault.write().map_err(poisoned)?;
+        let mut new = new_h.vault.write().map_err(|_| std::io::Error::other("vault lock poisoned"))?;
+        if !old.encrypted() || !new.encrypted() || new.key_id().is_none() || new.key_id() == old.key_id() {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "a key change needs an encrypted vault and a copy under a new key"));
+        }
+        if old.is_corrupt() || new.is_corrupt() { return Err(std::io::Error::other("a vault is not ready")); }
+        if old.key_id() != Some(from_key) { return Err(conflict("the vault's key was already changed")); }
+        if old.version() != expected_version { return Err(conflict("the vault changed since the copy")); }
+        // Never replace a vault with a copy that lacks a file, whatever the device believed it uploaded.
+        if old.manifest()? != new.manifest()? {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "the re-encrypted copy does not hold the same files"));
+        }
+        let (home, copy, parked) = (self.ns_dir(&ownern, &vaultn), self.ns_dir(&ownern, &stagingn), self.parked_dir(&ownern, &vaultn));
+        new.prepare_as_rotated(expected_version)?;
+        if parked.exists() { discard_dir(&parked); }
+        let swapped = (|| {
+            old.retire()?;
+            new.retire()?;
+            std::fs::rename(&home, &parked)?;
+            #[cfg(test)]
+            if FAIL_ROTATE_SWAP.get() {
+                std::fs::rename(&parked, &home)?;
+                return Err(std::io::Error::other("test failpoint: swap failed"));
+            }
+            if let Err(e) = std::fs::rename(&copy, &home) {
+                std::fs::rename(&parked, &home)?;
+                return Err(e);
+            }
+            if let Ok(d) = std::fs::File::open(self.cfg.data_root.join(ownern.as_str())) { let _ = d.sync_all(); }
+            Ok(())
+        })();
+        if let Ok(mut map) = self.ns.lock() { for k in &keys { map.remove(k); } }
+        swapped?;
+        drop((old, new, second, first)); // the swap is done: nothing waits on the removal below
+        discard_dir(&parked);
+        // A pending link names the old key's id, so a device could no longer join through it. Best effort: the swap stands.
+        if let Ok(mut l) = self.share_links.lock() {
+            if let Err(e) = l.purge_vault(owner, vault) { log::warn!("[rotate] {owner}/{vault}: pending share links not revoked ({e})"); }
+        }
+        let _ = old_h.tx.send(expected_version + 1); // wake connected devices: their next request meets the key check
+        Ok(())
     }
 
     pub fn for_test(data_root: &Path) -> Self { Self::for_test_cfg(data_root, false, false) }
@@ -529,9 +657,9 @@ mod tests {
     fn create_vault_sidecar_failure_removes_the_directory_and_keeps_the_tombstone() {
         let dir = tempfile::tempdir().unwrap();
         let st = AppState::for_test(dir.path());
-        FAIL_SIDECAR_WRITE.store(true, std::sync::atomic::Ordering::SeqCst);
+        FAIL_SIDECAR_WRITE.set(true);
         let r = st.create_vault("admin", "fresh", Some(b"{}"));
-        FAIL_SIDECAR_WRITE.store(false, std::sync::atomic::Ordering::SeqCst);
+        FAIL_SIDECAR_WRITE.set(false);
         assert!(r.is_err(), "the create fails");
         assert!(!dir.path().join("admin").join("fresh").exists(), "the directory is removed under the lock");
         assert!(!st.vault_exists("admin", "fresh"));
@@ -544,6 +672,98 @@ mod tests {
         let h = st.create_vault("admin", "fresh", Some(b"{}")).unwrap();
         assert!(h.vault.read().unwrap().encrypted());
         assert!(st.vault("admin", "fresh").is_ok());
+    }
+
+    // Key rotation (D0125). Two encrypted vaults holding one file each, same path and size, different keys.
+    fn rotation_fixture(st: &AppState) -> (String, String) {
+        let kr = |id: &str| format!("{{\"vault_id\":\"{id}\"}}");
+        let staging = format!("{ROTATE_PREFIX}notes");
+        for (name, id, seed) in [("notes", "old", 1u8), (staging.as_str(), "new", 2u8)] {
+            let h = st.create_vault("admin", name, Some(kr(id).as_bytes())).unwrap();
+            put_frame(&h, "a.md", seed);
+        }
+        ("notes".into(), staging)
+    }
+    fn put_frame(h: &VaultHandle, path: &str, seed: u8) {
+        let mut f = vec![seed; 68 + 4];
+        f[..4].copy_from_slice(b"SSE1");
+        f[16..20].copy_from_slice(&52u32.to_le_bytes());
+        let hash = crate::hash::sha256_hex(&f);
+        let mut v = h.vault.write().unwrap();
+        v.put_chunk(&hash, &f).unwrap();
+        v.commit(crate::protocol::CommitRequest { path: path.into(), hash: hash.clone(), size: 4, chunks: vec![hash], cid: Some("ab".repeat(32)), ..Default::default() }, "admin").unwrap();
+    }
+    fn key_of(st: &AppState, v: &str) -> Option<String> { st.vault("admin", v).unwrap().vault.read().unwrap().key_id().map(str::to_string) }
+    fn ver(st: &AppState, v: &str) -> u64 { st.vault("admin", v).unwrap().vault.read().unwrap().version() }
+
+    #[test]
+    fn rotate_vault_swaps_the_copy_in_and_a_request_queued_on_the_old_handle_cannot_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = AppState::for_test(dir.path());
+        let (v, s) = rotation_fixture(&st);
+        let before = ver(&st, &v);
+        let stale = st.vault("admin", &v).unwrap();
+        st.rotate_vault("admin", &v, &s, "old", before).unwrap();
+        assert_eq!(key_of(&st, &v).as_deref(), Some("new"));
+        assert!(ver(&st, &v) > before, "a client cursor never sees the version go back");
+        assert!(!st.vault_exists("admin", &s), "the copy's name is gone");
+        {
+            let mut g = stale.vault.write().unwrap();
+            assert!(g.is_corrupt(), "every sync route answers 503 on the retired handle");
+            assert!(g.put_chunk(&"0".repeat(64), b"x").is_err());
+            assert!(g.reindex(true).is_err(), "and a reindex cannot revive it over the new vault's files");
+        }
+        let h = st.vault("admin", &v).unwrap();
+        let g = h.vault.read().unwrap();
+        assert!(g.accepts_key(Some("new")) && !g.accepts_key(Some("old")) && !g.accepts_key(None));
+        let names: Vec<_> = std::fs::read_dir(dir.path().join("admin")).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        assert!(!names.iter().any(|n| is_internal_dir(n)), "nothing encrypted under the old key is left: {names:?}");
+    }
+
+    #[test]
+    fn rotate_vault_refuses_a_moved_vault_a_second_rotation_and_an_incomplete_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = AppState::for_test(dir.path());
+        let (v, s) = rotation_fixture(&st);
+        let kind = |r: std::io::Result<()>| r.unwrap_err().kind();
+        assert_eq!(kind(st.rotate_vault("admin", &v, &s, "other", ver(&st, &v))), std::io::ErrorKind::AlreadyExists);
+        let at = ver(&st, &v);
+        put_frame(&st.vault("admin", &v).unwrap(), "b.md", 3);
+        assert_eq!(kind(st.rotate_vault("admin", &v, &s, "old", at)), std::io::ErrorKind::AlreadyExists, "an edit landed after the copy");
+        assert_eq!(kind(st.rotate_vault("admin", &v, &s, "old", ver(&st, &v))), std::io::ErrorKind::InvalidInput, "the copy lacks b.md");
+        assert_eq!(key_of(&st, &v).as_deref(), Some("old"), "every refusal leaves the vault as it was");
+        put_frame(&st.vault("admin", &s).unwrap(), "b.md", 4);
+        st.rotate_vault("admin", &v, &s, "old", ver(&st, &v)).unwrap();
+        assert_eq!(key_of(&st, &v).as_deref(), Some("new"));
+    }
+
+    #[test]
+    fn a_failed_or_interrupted_swap_leaves_exactly_one_whole_vault() {
+        let dir = tempfile::tempdir().unwrap();
+        let (v, s);
+        {
+            let st = AppState::for_test(dir.path());
+            (v, s) = rotation_fixture(&st);
+            FAIL_ROTATE_SWAP.set(true);
+            let r = st.rotate_vault("admin", &v, &s, "old", ver(&st, &v));
+            FAIL_ROTATE_SWAP.set(false);
+            assert!(r.is_err());
+            assert_eq!(key_of(&st, &v).as_deref(), Some("old"), "rolled back and served again at once");
+            assert!(st.vault("admin", &v).unwrap().vault.read().unwrap().manifest().unwrap().contains_key("a.md"));
+        }
+        let (home, parked) = (dir.path().join("admin").join(&v), dir.path().join("admin").join(format!("{PARKED_PREFIX}{v}")));
+        // Killed between the renames: the old vault is parked and its name is missing. The next start puts it back.
+        std::fs::rename(&home, &parked).unwrap();
+        {
+            let st = AppState::for_test(dir.path());
+            assert_eq!(key_of(&st, &v).as_deref(), Some("old"));
+            assert!(!st.vault_exists("admin", &s), "an abandoned copy is dropped at start");
+        }
+        // Killed after both: the new vault holds the name and the parked one goes.
+        std::fs::create_dir_all(&parked).unwrap();
+        let st = AppState::for_test(dir.path());
+        assert!(!parked.exists());
+        assert_eq!(key_of(&st, &v).as_deref(), Some("old"));
     }
 
     // RS-1: the eviction predicate keeps a subscribed or recently-accessed handle and drops an

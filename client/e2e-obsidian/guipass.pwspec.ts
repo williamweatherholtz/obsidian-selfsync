@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
-  launchObsidian, getMainWindow, waitForVaultReady, obsidianAvailable, obsidianBelowMinAppVersion, OBSIDIAN_EXECUTABLE,
+  launchObsidian, getMainWindow, waitForVaultReady, settingsPage, closeSettings, obsidianAvailable, obsidianBelowMinAppVersion, OBSIDIAN_EXECUTABLE,
   pluginStatus,
 } from "./helpers/obsidianDriver";
 import { isPluginLoaded } from "./helpers/rendererFunctions";
@@ -78,7 +78,7 @@ test("the L3 GUI pass: setup wizard, settings groups, one indicator, and the swi
 
     // 2. The settings tab groups, Advanced collapsed until its chevron is used.
     await openSettingsTab(page);
-    const tab = page.locator(".vertical-tab-content");
+    const tab = (await settingsPage(page)).locator(".vertical-tab-content");
     for (const heading of ["Status", "Connection", "What syncs"]) {
       await expect(tab.getByText(heading, { exact: true }).first(), `settings group '${heading}'`).toBeVisible({ timeout: 10_000 });
     }
@@ -92,13 +92,13 @@ test("the L3 GUI pass: setup wizard, settings groups, one indicator, and the swi
     await expect(storePassword, "Advanced starts collapsed").toBeHidden();
     await advanced.locator(".clickable-icon, .extra-setting-button").first().click();
     await expect(storePassword, "Advanced expands on its chevron").toBeVisible({ timeout: 5_000 });
-    await page.keyboard.press("Escape");
+    await closeSettings(page);
 
     // 4. The switch-vault modal: pick the second vault, Switch, then the three modes; Merge converges.
     expect(await runCommand(page, "selfsync:switch-vault"), "the selfsync:switch-vault command exists").toBe(true);
     const switcher = page.locator(".modal-container", { hasText: "Switch remote vault" });
     await expect(switcher).toBeVisible({ timeout: 10_000 });
-    const pick = switcher.locator(".setting-item", { hasText: "Sync this vault to" }).locator("select");
+    const pick = switcher.locator(".setting-item", { hasText: "Sync this vault to" }).locator("select:not([aria-hidden=true])");
     await expect(pick).toBeVisible({ timeout: 15_000 });
     await pick.selectOption("target");
     await switcher.getByRole("button", { name: "Switch", exact: true }).click();

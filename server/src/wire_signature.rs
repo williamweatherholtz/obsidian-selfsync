@@ -69,6 +69,7 @@ const ENDPOINTS: &[&str] = &[
     "POST /api/v/:vault/reindex",
     "DELETE /api/v/:vault/file",
     "GET /api/v/:vault/keyring",
+    "POST /api/v/:vault/rotate",
     "GET /api/u/:owner/:vault/changes",
     "GET /api/u/:owner/:vault/meta",
     "POST /api/u/:owner/:vault/chunks/missing",

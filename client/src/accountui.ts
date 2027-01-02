@@ -48,7 +48,7 @@ export class ChangePasswordModal extends Modal {
   }
 }
 
-export const REMOVED_KEEPS_KEY_TEXT = "This vault is encrypted. Removing someone ends their access to the server, but they keep the vault key. To lock them out of future content, create a new encrypted vault and move your notes there.";
+export const REMOVED_KEEPS_KEY_TEXT = "This vault is encrypted. Someone you remove loses access to the server but keeps the vault key. Change the key to lock them out of anything written afterwards.";
 
 // Owner-scoped share management (R14 sec#4): grant/revoke access to the vaults you OWN. Reachable
 // now that the endpoints are served on the public surface (was admin-web-page-only, unreachable in
@@ -99,9 +99,11 @@ export class ShareManageModal extends Modal {
     if (v.grants.length === 0) {
       c.createEl("div", { text: "Not shared with anyone yet.", cls: "setting-item-description" });
     }
-    // D0108: removing a person stops the server from serving them. It cannot take back a key they already hold.
-    if (v.grants.length > 0 && this.plugin.e2eePin()) {
-      c.createEl("div", { text: REMOVED_KEEPS_KEY_TEXT, cls: "setting-item-description" });
+    // D0108, D0125: removing a person stops the server from serving them, and only a new key locks them out. Shown with
+    // no grants left too: right after removing the last person is when it matters.
+    if (this.plugin.e2eePin()) {
+      new Setting(c).setName("Encryption key").setDesc(REMOVED_KEEPS_KEY_TEXT)
+        .addButton((b) => b.setButtonText("Change key").onClick(() => { this.close(); this.plugin.openRotateKey(); }));
     }
     for (const gr of v.grants) {
       new Setting(c).setName(gr.grantee).setDesc(gr.perm === "readWrite" ? "read-write" : "read-only")

@@ -105,6 +105,9 @@ async fn every_vault_scoped_route_enforces_the_header_except_keyring() {
     for entry in wire_signature::declared_endpoints() {
         let (method, path) = entry.split_once(' ').unwrap();
         if !(path.contains("/api/v/:vault/") || path.contains("/api/u/:owner/:vault/")) { continue; }
+        // The key change is an owner action on the whole vault, not a sync request: it names its key in the body, and
+        // after_a_rotation_only_a_device_that_names_the_new_key_is_served covers it (D0125).
+        if path.ends_with("/rotate") { continue; }
         let concrete = path.replace(":owner", "admin").replace(":vault", "enc").replace(":hash", &"ab".repeat(32));
         // A body the Json extractor accepts, so the request reaches scoped() instead of a 422 at extraction.
         let body = if path.ends_with("/chunks/missing") { r#"{"hashes":[]}"# }
@@ -298,4 +301,54 @@ async fn status_detail_carries_the_abort_reason_and_keyring_answers_503_on_that_
     assert_eq!((s.status.as_str(), s.detail.as_str()), ("ready", ""));
     let r = c.get(format!("{base2}/api/v/plain/keyring")).bearer_auth(&tok2).send().await.unwrap();
     assert_eq!(r.status(), 200);
+}
+
+// Key rotation (D0125) at the HTTP surface.
+async fn upload(base: &str, tok: &str, scope: &str, key: Option<&str>, path: &str, seed: u8) -> (u16, String) {
+    let f = frame(4, seed); let h = sha256_hex(&f);
+    let hdr = |r: reqwest::RequestBuilder| { let r = r.bearer_auth(tok).header("x-selfsync-e2ee", "1"); match key { Some(k) => r.header("x-selfsync-e2ee-key", k), None => r } };
+    let c = reqwest::Client::new();
+    let r = hdr(c.put(format!("{base}{scope}/chunk/{h}"))).body(f).send().await.unwrap();
+    if !r.status().is_success() { return (r.status().as_u16(), r.text().await.unwrap()); }
+    let r = hdr(c.post(format!("{base}{scope}/commit")))
+        .json(&serde_json::json!({ "path": path, "hash": h, "size": 4, "mtime": 1, "chunks": [h], "cid": "ab".repeat(32) })).send().await.unwrap();
+    (r.status().as_u16(), r.text().await.unwrap())
+}
+async fn rotate(base: &str, tok: &str, vault: &str, staging: &str, from: &str, version: u64) -> u16 {
+    reqwest::Client::new().post(format!("{base}/api/v/{vault}/rotate")).bearer_auth(tok)
+        .json(&serde_json::json!({ "staging": staging, "from_vault_id": from, "expected_version": version })).send().await.unwrap().status().as_u16()
+}
+
+#[tokio::test]
+async fn after_a_rotation_only_a_device_that_names_the_new_key_is_served() {
+    let (base, st, _root) = spawn().await;
+    let tok = login(&base, "admin", "admin").await;
+    let (old, new) = ("EBESExQVFhcYGRobHB0eHw==", "AAAAAAAAAAAAAAAAAAAAAA==");
+    let new_ring = KEYRING.replace(old, new);
+    assert_eq!(create(&base, &tok, "enc", Some(KEYRING)).await, 200);
+    assert_eq!(create(&base, &tok, ".rotate-x", None).await, 400, "a staging copy is always encrypted");
+    assert_eq!(create(&base, &tok, ".parked.enc", Some(KEYRING)).await, 400, "the server's own names are refused");
+    assert_eq!(create(&base, &tok, ".rotate-x", Some(&new_ring)).await, 200);
+    st.shares.lock().unwrap().grant("admin", "enc", "bob", Perm::ReadWrite).unwrap();
+    let bob = login(&base, "bob", "pw").await;
+    // Before a rotation a plugin that names no key is served, as today; one that names a wrong key is not.
+    assert_eq!(upload(&base, &tok, "/api/v/enc", None, "a.md", 1).await.0, 200);
+    assert_eq!(upload(&base, &tok, "/api/v/enc", Some(new), "a.md", 1).await.0, 503);
+    assert_eq!(upload(&base, &tok, "/api/v/.rotate-x", Some(new), "a.md", 2).await.0, 200);
+    let listed: serde_json::Value = reqwest::Client::new().get(format!("{base}/api/vaults")).bearer_auth(&tok).send().await.unwrap().json().await.unwrap();
+    assert!(!listed.to_string().contains(".rotate-"), "the copy is never listed: {listed}");
+    let at = st.vault("admin", "enc").unwrap().vault.read().unwrap().version();
+    assert_eq!(rotate(&base, &bob, "enc", ".rotate-x", old, at).await, 404, "a collaborator has no route to the owner's vault");
+    assert_eq!(rotate(&base, &tok, "enc", "enc", old, at).await, 400);
+    assert_eq!(rotate(&base, &tok, "enc", ".rotate-x", old, at + 1).await, 409);
+    assert_eq!(rotate(&base, &tok, "enc", ".rotate-x", old, at).await, 200);
+    assert_eq!(rotate(&base, &tok, "enc", ".rotate-x", old, at).await, 404, "a repeat finds no copy and changes nothing");
+    // The collaborator keeps their grant but must hold the new key.
+    for key in [Some(old), None] {
+        let (status, body) = upload(&base, &bob, "/api/u/admin/enc", key, "b.md", 3).await;
+        assert_eq!((status, body.as_str()), (503, selfsync_server::error::E2EE_KEY_CHANGED_MSG));
+    }
+    assert_eq!(upload(&base, &bob, "/api/u/admin/enc", Some(new), "b.md", 4).await.0, 200);
+    let r = reqwest::Client::new().get(format!("{base}/api/u/admin/enc/keyring")).bearer_auth(&bob).send().await.unwrap();
+    assert_eq!(r.text().await.unwrap(), new_ring, "any device can still read which key applies");
 }

@@ -398,3 +398,30 @@ describe("engineStateToPhase — light projection", () => {
     expect(engineStateToPhase("unloading")).toBe("off");
   });
 });
+
+describe("a reconnect asked for while a pass is running", () => {
+  const run = async (fail: "remote" | "connect") => {
+    const calls: string[] = [];
+    let release = () => {}, connects = 0;
+    const held = () => new Promise<void>((_, reject) => { release = () => reject(new Error("cut off")); });
+    const e = new SyncEngine({
+      connect: () => { calls.push("connect"); return ++connects === 1 && fail === "connect" ? held() : Promise.resolve(); },
+      reconcileAll: () => { calls.push("remote"); return held(); }, reconcilePath: () => Promise.resolve(),
+      rews: () => Promise.resolve(), teardown: () => {}, onPhase: () => {}, onError: () => {},
+      classify: () => ({ kind: FailureKind.ServerDegraded }), scheduleRecovery: () => { calls.push("recovery"); },
+    });
+    e.enqueue({ kind: "connect" });
+    await tick();
+    if (fail === "remote") { e.enqueue({ kind: "remote" }); await tick(); }
+    e.enqueue({ kind: "connect" });
+    release();
+    await tick();
+    return { calls, state: e.getState() };
+  };
+  it("runs when that pass fails, without waiting for the recovery timer", async () => {
+    expect(await run("remote")).toEqual({ calls: ["connect", "remote", "recovery", "connect"], state: "idle" });
+  });
+  it("does not run after a failed connect: that would be a tight retry loop", async () => {
+    expect(await run("connect")).toEqual({ calls: ["connect", "recovery"], state: "disconnected" });
+  });
+});

@@ -168,7 +168,7 @@ export class HttpTransport implements SyncApi {
   // `e2ee` (D0104): true when this vault's codec is encrypted, so every vault-scoped request carries
   // `x-selfsync-e2ee: 1` (the server's downgrade guard, spec section 4.6). Set by the connect effect once
   // the pin is known; a plaintext vault never sends it, so its wire is byte-identical to today.
-  constructor(private baseUrl: string, private token: string, private vault: string, private owner = "", private deviceId = "", private deviceName = "", private e2ee = false) {
+  constructor(private baseUrl: string, private token: string, private vault: string, private owner = "", private deviceId = "", private deviceName = "", private e2ee = false, private keyId = "") {
     // SEC-CMMC (SC.3.13.8, defense-in-depth): refuse the WHOLE data channel over cleartext http:// to a
     // remote host, not just login/register. Login already blocks establishing such a session, so this
     // only fires if a cleartext-remote baseUrl were somehow persisted — then every sync op refuses too,
@@ -251,6 +251,15 @@ export class HttpTransport implements SyncApi {
       url: `${normBase(baseUrl)}/api/vault`, method: "DELETE", contentType: "application/json",
       headers: bearer(token), body: JSON.stringify({ vault: name }),
     }, "delete vault");
+  }
+
+  // Key rotation (D0125): swap the vault for its re-encrypted copy. Throws a ConnError on any refusal (409: the
+  // vault or its key moved on since the copy).
+  static async rotateKey(baseUrl: string, token: string, vault: string, staging: string, fromVaultId: string, expectedVersion: number): Promise<void> {
+    await apiVoid({
+      url: `${normBase(baseUrl)}/api/v/${encodeURIComponent(vault)}/rotate`, method: "POST", contentType: "application/json",
+      headers: bearer(token), body: JSON.stringify({ staging, from_vault_id: fromVaultId, expected_version: expectedVersion }),
+    }, "change key");
   }
 
   // GET keyring for a vault by NAME on this account (the create dialog's 409 rule and the mount refusal):
@@ -350,9 +359,14 @@ export class HttpTransport implements SyncApi {
   }
 
   // The headers of a VAULT-SCOPED request: bearer auth plus the E2EE header when the codec is encrypted.
-  private auth(): Record<string, string> { return this.e2ee ? { ...bearer(this.token), "x-selfsync-e2ee": "1" } : bearer(this.token); }
-  /** Flip the E2EE header on or off (the connect effect decides the codec after the transport exists). */
-  setEncrypted(on: boolean): void { this.e2ee = on; }
+  // `x-selfsync-e2ee-key` (D0125) names the vault key this device uses by its public id, so a server that changed the
+  // key refuses the request instead of taking content the other devices could not read.
+  private auth(): Record<string, string> {
+    if (!this.e2ee) return bearer(this.token);
+    return { ...bearer(this.token), "x-selfsync-e2ee": "1", ...(this.keyId ? { "x-selfsync-e2ee-key": this.keyId } : {}) };
+  }
+  /** Flip the E2EE headers on or off (the connect effect decides the codec after the transport exists). */
+  setEncrypted(on: boolean, keyId = ""): void { this.e2ee = on; this.keyId = keyId; }
   isEncrypted(): boolean { return this.e2ee; }
   private v(suffix: string): string {
     const scope = this.owner

@@ -105,11 +105,16 @@ describe("ShareManageModal", () => {
     expect(text(m)).toBe(`Couldn't load sharing: ${shown}`);
   });
 
-  it("an encrypted vault says beside Remove that a removed person keeps the key; a plain or unshared one does not (issue015)", async () => {
+  it("an encrypted vault says beside Remove that a removed person keeps the key, and offers the key change; a plain one does not (issue015, D0125)", async () => {
     const pin = { e2eePin: () => ({ e2eeVaultId: "id", vk: "00" }) };
     expect(text((await open(shared(pin))).m)).toContain(REMOVED_KEEPS_KEY_TEXT);
     expect(text((await open(shared({ e2eePin: () => undefined }))).m)).not.toContain(REMOVED_KEEPS_KEY_TEXT);
-    expect(text((await open({ ...pin, myVaultShares: vi.fn(async () => [{ vault: "notes", grants: [] }]) })).m)).not.toContain(REMOVED_KEEPS_KEY_TEXT);
+    // right after the last person is removed is when it matters most
+    const openRotateKey = vi.fn();
+    const { m } = await open({ ...pin, openRotateKey, myVaultShares: vi.fn(async () => [{ vault: "notes", grants: [] }]) });
+    expect(text(m)).toContain(REMOVED_KEEPS_KEY_TEXT);
+    [...m.contentEl.querySelectorAll("button")].find((b: any) => b.textContent === "Change key")!.click();
+    expect(openRotateKey).toHaveBeenCalledTimes(1);
   });
 
   it("explains that a vault shared with you cannot be re-shared", async () => {

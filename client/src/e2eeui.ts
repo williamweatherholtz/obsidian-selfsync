@@ -10,7 +10,7 @@ import { CreateConflictDecision, DELETE_VAULT_WARNING, LOST_PASSWORD_WARNING, MI
 import { e2eeBuildEnabled } from "./e2ee/build";
 
 /** What a modal does with the password once it is accepted: the caller's work, with a progress sink. */
-export type PasswordWork = (password: string, progress: (fraction: number) => void) => Promise<void>;
+export type PasswordWork = (password: string, progress: (fraction: number, doing?: string) => void) => Promise<void>;
 
 // Create: the password twice, the floor, the not-equal-to-login rule, the warning, then the caller's work with
 // a progress line (Argon2id takes seconds). The modal stays open until the work resolves; an error shows inline.
@@ -18,7 +18,7 @@ export class EncryptionPasswordModal extends Modal {
   private pw = ""; private pw2 = "";
   private busy = false;
   private status = "";
-  constructor(app: App, private loginPassword: string, private work: PasswordWork, private opts: { title?: string; intro?: string; onCancel?: () => void } = {}) { super(app); }
+  constructor(app: App, private loginPassword: string, private work: PasswordWork, private opts: { title?: string; intro?: string; action?: string; onCancel?: () => void } = {}) { super(app); }
   onOpen() { this.render(); }
   onClose() { this.contentEl.empty(); if (this.busy) { this.closedWhileBusy = true; return; } if (!this.done) this.opts.onCancel?.(); }
   private done = false;
@@ -39,7 +39,7 @@ export class EncryptionPasswordModal extends Modal {
     this.statusEl = statusEl;
     new Setting(c)
       .addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
-      .addButton((b) => b.setButtonText("Encrypt and continue").setCta().onClick(() => void this.submit()));
+      .addButton((b) => b.setButtonText(this.opts.action ?? "Encrypt and continue").setCta().onClick(() => void this.submit()));
     if (first) window.setTimeout(() => first!.focus(), 0);
   }
   private statusEl?: HTMLElement;
@@ -52,7 +52,7 @@ export class EncryptionPasswordModal extends Modal {
     this.busy = true;
     this.setStatus("Deriving the key… (this takes a few seconds)");
     try {
-      await this.work(this.pw, (f) => this.setStatus(`Deriving the key… ${Math.round(f * 100)}%`));
+      await this.work(this.pw, (f, doing = "Deriving the key…") => this.setStatus(`${doing} ${Math.round(f * 100)}%`));
       this.done = true;
       this.close();
     } catch (e: any) {

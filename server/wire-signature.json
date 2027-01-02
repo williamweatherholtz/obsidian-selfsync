@@ -37,6 +37,7 @@
     "POST /api/v/:vault/chunks/missing",
     "POST /api/v/:vault/commit",
     "POST /api/v/:vault/reindex",
+    "POST /api/v/:vault/rotate",
     "POST /api/vaults",
     "PUT /api/u/:owner/:vault/chunk/:hash",
     "PUT /api/v/:vault/chunk/:hash"

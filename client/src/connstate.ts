@@ -117,7 +117,8 @@ export function classifyConnectError(info: ConnErrorInfo): FailureClass {
   if (synthetic === SyntheticKind.E2eeLinkMismatch) return { kind: FailureKind.E2eeLinkMismatch };
   if (status === undefined) return { kind: FailureKind.Transient };      // network/DNS/timeout/malformed → retry
   if (status === 429) return { kind: FailureKind.LockedOut, retryAfterSecs: retryAfterSecs ?? SLOW_RETRY_SECS };
-  if (status === 503) return { kind: FailureKind.ServerDegraded };
+  // D0125: the server is healthy, this device's key is not. A reconnect reads the key record and says so.
+  if (status === 503) return { kind: /encryption key was changed/.test(bodyHint ?? "") ? FailureKind.Transient : FailureKind.ServerDegraded };
   if (status === 408 || status >= 500) return { kind: FailureKind.Transient };
   if (status === 404) return endpoint === Endpoint.VaultStatus ? { kind: FailureKind.VaultGone } : { kind: FailureKind.Transient }; // overloaded 404
   if (status === 403) return bodyHint && /password.?change|change.?password/i.test(bodyHint)
@@ -243,7 +244,7 @@ export function blockedTip(reason: BlockReason): string {
     case FailureKind.VersionMismatch: return "Update needed — the plugin and server aren't compatible"; // fallback; the specific wire-incompat reason comes from lastIssue (D0042)
     case FailureKind.VaultGone: return "This vault no longer exists on the server — re-create it or switch";
     case FailureKind.E2eeJoinRequired: return "This vault is end-to-end encrypted — enter its encryption password to join (Join)";
-    case FailureKind.E2eeKeyringChanged: return "This vault's encryption key record changed on the server — Re-enrol with the encryption password, or ask the owner";
+    case FailureKind.E2eeKeyringChanged: return "This vault's encryption key was changed — Re-enrol with the new encryption password, or ask the owner for it";
     case FailureKind.E2eeKeyringMissing: return "This device pinned an encrypted vault, but the server now holds a plaintext vault under its name — not syncing. Delete it on the server and re-create it encrypted, or ask the owner";
     case FailureKind.E2eeUnsupportedBuild: return "This plugin build does not support encrypted vaults — update the plugin";
     case FailureKind.E2eeLinkMismatch: return "The link named an encrypted vault the server does not hold — not joining. Ask the owner for a current link";

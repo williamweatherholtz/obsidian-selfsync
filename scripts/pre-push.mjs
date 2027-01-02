@@ -39,6 +39,7 @@ const changed = (paths) => git("diff", "--name-only", range, "--", ...paths) !==
 
 run("version records agree", "node", ["scripts/check-version-sync.mjs"]);
 run("project edits to the engine survive", "node", ["scripts/check-project-edits.mjs"]);
+run("dispositions are judged by a person", "node", ["client/scripts/check-dispositions.mjs"]);
 if (git("ls-files", "-s", ".githooks").split("\n").some((l) => !l.startsWith("100755"))) fail("a git hook is not executable");
 if (!changed(CHECKED)) process.exit(0);
 

@@ -38,6 +38,11 @@ export class BaseStore {
   set(path: string, entry: BaseEntry): void { if (!this.m.has(path)) this.fold = undefined; this.m.set(path, entry); }
   delete(path: string): void { if (this.m.delete(path)) this.fold = undefined; }
   paths(): string[] { return [...this.m.keys()]; }
+  // Key rotation (D0125): the same content has a new identity under the new key. `ids` maps old identity to new. An entry
+  // it does not cover keeps its old identity, which now equals nothing: both sides read as changed, as they should.
+  rekey(ids: ReadonlyMap<string, string>): void {
+    for (const [p, e] of this.m) { const to = ids.get(e.hash); if (to) this.m.set(p, { ...e, hash: to }); }
+  }
   // Same-file lookup: the base key that is the same on-disk file as `path` on `fs` (pathidentity.identityKey), if
   // any. Memoized — it used to be rebuilt from every key on EVERY single-path event whose path was not an exact key
   // (a folder rename of N files fired 2N rebuilds), which is O(N) synchronous work on the host's main thread per

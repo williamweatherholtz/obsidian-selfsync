@@ -130,8 +130,8 @@ address.
 **1.0** — the core sync contract is implemented, tested, and hardened: integrity, durability,
 conflict handling, multi-tenant isolation, config and plugin sync, and sharing.
 **1.33** adds optional end-to-end encrypted vaults. Content is encrypted on the device, and the
-server sees paths, sizes and timing only. Encrypted source vaults cannot be mounted yet, and key
-rotation is a follow-up. See the trust model.
+server sees paths, sizes and timing only. Encrypted source vaults cannot be mounted yet.
+**1.35** lets the owner change a vault's encryption key and password. See the trust model.
 
 ## Prior art
 

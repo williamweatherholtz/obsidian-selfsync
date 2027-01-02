@@ -3,7 +3,8 @@ import { HttpTransport, SharedVaultRef, SharePerm, ShareLinkInfo, VaultShares } 
 import { SyncState, VaultIo, ChunkCache, AppendHandle, SyncApi, fetchFileBytes } from "./sync";
 import { sha256hex } from "./chunker"; // the main.js build fingerprint ONLY (buildDigest); every content identity goes through the codec
 import { ContentCodec, E2eeCodec, PLAIN_CODEC, remoteIdentity } from "./e2ee/codec";
-import { createKeyring, openKeyring, parseKeyring } from "./e2ee/keyring";
+import { createKeyring, KeyringError, openKeyring, parseKeyring } from "./e2ee/keyring";
+import { addAncestors, reencryptVault, ROTATE_ENDPOINT, stagingName } from "./e2ee/rotate";
 import { deriveSubkeys } from "./e2ee/subkeys";
 import { b64, fromB64, fromHex, hex } from "./e2ee/bytes";
 import { e2eeBuildEnabled, UNSUPPORTED_BUILD_REASON } from "./e2ee/build";
@@ -426,8 +427,11 @@ export type ApiClient = SyncApi & {
   // status() does. Optional so an injected test fake without it reads as a plaintext vault (404).
   keyring?(): Promise<{ found: true; text: string } | { found: false }>;
   // E2EE (D0104): flip the x-selfsync-e2ee header once the codec is decided. Optional for test fakes.
-  setEncrypted?(on: boolean): void;
+  setEncrypted?(on: boolean, keyId?: string): void;
 };
+
+/** The public id a keyring record carries, or undefined when the record does not parse. */
+function keyringId(text: string): string | undefined { try { return parseKeyring(text).vault_id; } catch { return undefined; } }
 
 export default class SelfSyncPlugin extends Plugin {
   settings!: SelfSyncSettings;
@@ -645,7 +649,7 @@ export default class SelfSyncPlugin extends Plugin {
   protected buildMountIo(): VaultIo { return new ObsidianVaultIo(this, true); }
   protected buildApi(token: string): ApiClient {
     // The E2EE header follows the PIN (spec section 4.8): a pinned device sends it from the first request.
-    return new HttpTransport(this.settings.serverUrl, token, this.settings.vaultId || "default", this.settings.vaultOwner || "", this.deviceId(), this.deviceLabel(), this.e2eePin() !== undefined);
+    return new HttpTransport(this.settings.serverUrl, token, this.settings.vaultId || "default", this.settings.vaultOwner || "", this.deviceId(), this.deviceLabel(), this.e2eePin() !== undefined, this.e2eePin()?.e2eeVaultId);
   }
 
   // ---- E2EE custody (D0105) ----
@@ -710,7 +714,7 @@ export default class SelfSyncPlugin extends Plugin {
     if (!this.e2eeServerKeyring) { void this.reconnect(); return; }
     if (this.joinModal) return;
     this.joinModal = this.trackJoinModal(new JoinVaultModal(this.app, (pw, progress) => this.joinEncryptedVault(this.e2eeServerKeyring!, pw, progress, undefined, true),
-      { title: "Re-enrol this device", intro: "The vault's encryption key record changed on the server. Enter the vault's encryption password to join the record the server holds now. Content stays encrypted throughout." }));
+      { title: "Re-enrol this device", intro: "The vault's encryption key was changed. Enter the vault's new encryption password (ask the owner if you do not have it). Your local notes are kept and merged." }));
     this.joinModal.open();
   }
 
@@ -766,6 +770,90 @@ export default class SelfSyncPlugin extends Plugin {
     this.e2eeExpected = undefined;
     this.log(reenrol ? "re-enrolled this device in the vault's current key record" : "joined the encrypted vault on this device");
     await this.reconnect();
+  }
+
+  // ---- Key rotation (D0125) ----
+  private rotating = false;
+  /** The dialog behind "Change key": a NEW password, because whoever is being locked out knows the current one. */
+  openRotateKey(): void {
+    if (!e2eeBuildEnabled()) { new Notice(`SelfSync: ${UNSUPPORTED_BUILD_TEXT}`, 9000); return; }
+    new EncryptionPasswordModal(this.app, this.settings.password, (pw, progress) => this.rotateVaultKey(pw, progress), {
+      title: "Change the encryption key", action: "Change key",
+      intro: "Choose a new encryption password. Every file on the server is encrypted again under a new key, which takes a while on a large vault. Your other devices, and everyone you still share with, must then enter the new password. Unused share links are revoked.",
+    }).open();
+  }
+  /** Re-encrypt this own vault under a new key and swap it in. Until the swap succeeds nothing has changed anywhere. */
+  async rotateVaultKey(password: string, progress?: (f: number, doing?: string) => void): Promise<void> {
+    if (!e2eeBuildEnabled()) throw new Error(UNSUPPORTED_BUILD_TEXT);
+    const pin = this.e2eePin();
+    if (!pin || this.settings.vaultOwner) throw new Error("Only the owner of an encrypted vault can change its key.");
+    if (this.rotating) throw new Error("The key is already being changed on this device.");
+    this.rotating = true;
+    const { serverUrl, vaultId: vault } = this.settings, pinKey = this.e2eePinKey(), staging = stagingName(vault);
+    const vidNow = async (): Promise<string | undefined> => {
+      const k = await this.withAuth((t) => HttpTransport.keyringOf(serverUrl, t, vault));
+      return k.found ? keyringId(k.text) : undefined;
+    };
+    const dropCopy = () => this.withAuth((t) => HttpTransport.deleteOwnVault(serverUrl, t, staging));
+    let copyMade = false;
+    try {
+      const endpoints = await HttpTransport.freshSignatureEndpoints(serverUrl);
+      if (!endpoints?.includes(ROTATE_ENDPOINT)) throw new Error("This server cannot change a vault's key yet. Update the server, then try again.");
+      const current = await this.withAuth((t) => HttpTransport.keyringOf(serverUrl, t, vault));
+      if (!current.found || keyringId(current.text) !== pin.e2eeVaultId) throw new Error("This vault's key was already changed on another device. Re-enrol this device first.");
+      let reused = true;
+      try { (await openKeyring(password, current.text, (f) => progress?.(f, "Checking the password…"))).vk.fill(0); }
+      catch (e) { if (e instanceof KeyringError && e.outcome === "wrongPassword") reused = false; else throw e; }
+      if (reused) throw new Error("That is the current encryption password. Choose a new one.");
+      const created = await createKeyring(password, { onProgress: (f) => progress?.(f) });
+      const next = { e2eeVaultId: created.keyring.vault_id, vk: hex(created.vk) };
+      created.vk.fill(0);
+      const from = E2eeCodec.fromKeys(await deriveSubkeys(fromHex(pin.vk), fromB64(pin.e2eeVaultId)));
+      const to = E2eeCodec.fromKeys(await deriveSubkeys(fromHex(next.vk), fromB64(next.e2eeVaultId)));
+      try { await dropCopy(); } catch (e) { if (!(e instanceof ConnError && e.info.status === 404)) throw e; } // an interrupted attempt's copy
+      copyMade = true;
+      await this.withAuth((t) => HttpTransport.createVault(serverUrl, t, staging, JSON.stringify(created.keyring)));
+      const api = (t: string, name: string, id: string) => new HttpTransport(serverUrl, t, name, "", this.deviceId(), this.deviceLabel(), true, id);
+      const token = await this.acquireToken();
+      const { files, ids } = await reencryptVault({
+        src: api(token, vault, pin.e2eeVaultId), dst: api(token, staging, next.e2eeVaultId), from, to,
+        onProgress: (done, total) => progress?.(total ? done / total : 1, "Encrypting your files again…"),
+        swap: async (version) => {
+          try { await this.withAuth((t) => HttpTransport.rotateKey(serverUrl, t, vault, staging, pin.e2eeVaultId, version)); return true; }
+          catch (e) {
+            // A lost answer is not a failed swap: the key the server holds now decides.
+            const vid = await vidNow();
+            if (vid === next.e2eeVaultId) return true;
+            if (vid !== pin.e2eeVaultId) throw new Error("This vault's key was changed on another device at the same time. Re-enrol this device.");
+            if (e instanceof ConnError && e.info.status === 409) return false;
+            throw e;
+          }
+        },
+      });
+      copyMade = false;
+      (this.settings.e2ee ??= {})[pinKey] = next;
+      await this.saveSettings(); // the new key first: whatever happens to this device next, it can still open the vault
+      // In the engine's queue, so no pass runs half on the old key. The reconnect is queued from inside it: a pass the
+      // swap cut off fails, and that failure would otherwise drop a reconnect already waiting.
+      await this.enqueuePrimaryTask(async () => {
+        if (this.e2eePinKey() !== pinKey) return;
+        // Same content, new identities: carry the merge ancestors over, so an unsynced edit here still merges.
+        await addAncestors(ids, this.base, from, to, (p) => this.io.read(p));
+        this.base.rekey(ids);
+        this.pinnedCodecCache = undefined;
+        this.codec = to;
+        this.api?.setEncrypted?.(true, next.e2eeVaultId);
+        this.settings.baseVaultKey = this.vaultIdentityKey();
+        this.state.version = 0;
+        await this.saveSettings();
+        await this.reconnect();
+      });
+      this.log(`changed the encryption key of '${vault}' (${files} files encrypted again)`);
+      new Notice("SelfSync: the encryption key was changed. Enter the new password on your other devices and give it to the people you still share with.", 12000);
+    } catch (e) {
+      if (copyMade) await dropCopy().catch((err) => this.log(`could not remove the unfinished copy (${err?.message ?? err}); the server drops it at its next start`));
+      throw e;
+    } finally { this.rotating = false; }
   }
 
   /** The owner-scoped delete (D0109): DELETE /api/vault, every link state, only the token and the name. */
@@ -2913,7 +3001,9 @@ export default class SelfSyncPlugin extends Plugin {
         // without the header its very next request, GET status, met the server's downgrade guard (403, "update
         // the plugin"), the probe failed as a retry, and resolveCodec (the join prompt) was never reached. So
         // a second device could not join at all. resolveCodec still decides the codec and the header after.
-        if (keyring.found && e2eeBuildEnabled()) this.api!.setEncrypted?.(true);
+        // D0125: name the key the SERVER holds here, not this device's pin: after a rotation the stale id would be
+        // refused before resolveCodec could say that the key changed.
+        if (keyring.found && e2eeBuildEnabled()) this.api!.setEncrypted?.(true, keyringId(keyring.text));
         try {
           const health = await this.api!.status();
           return { keyring, health };
@@ -3035,16 +3125,16 @@ export default class SelfSyncPlugin extends Plugin {
     let changed: string | undefined;
     try {
       const kr = parseKeyring(keyring.text);
-      if (kr.vault_id !== pin.e2eeVaultId) changed = "the server's key record belongs to a different vault id";
+      if (kr.vault_id !== pin.e2eeVaultId) changed = "the vault now uses a different key";
     } catch (e: any) { changed = `the server's key record does not parse (${e?.message ?? e})`; }
     if (changed) {
-      this.lastIssue = `This vault's encryption key record changed on the server: ${changed}. Re-enrol with the encryption password, or ask the owner.`;
+      this.lastIssue = `This vault's encryption key was changed: ${changed}. Re-enrol with the new encryption password, or ask the owner for it.`;
       if (!e2eeBuildEnabled()) this.throwUnsupportedBuild("Re-enrol"); // spec section 4.9: the changed-keyring card's action needs the KDF
       this.log(this.lastIssue, true);
       throw new ConnError("keyring changed", { synthetic: SyntheticKind.E2eeKeyringChanged, wasLogin: false, endpoint: Endpoint.Keyring });
     }
     if (!this.codec.encrypted || this.codec.tag !== (await this.pinnedCodec()).tag) this.codec = await this.pinnedCodec();
-    this.api!.setEncrypted?.(true);
+    this.api!.setEncrypted?.(true, pin.e2eeVaultId);
     this.e2eeJoinPromptShown = false;
   }
   /** The define-off block of a surface whose recovery needs the KDF (spec section 4.9): the reason names the surface (a sentence start, capitalised by the caller). */

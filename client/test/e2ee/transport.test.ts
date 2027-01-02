@@ -40,6 +40,24 @@ describe("E3a (5) the E2EE header", () => {
     expect(plain.isEncrypted()).toBe(true);
   });
 
+  it("names the vault key it holds once it is known, and never on a plaintext vault (D0125)", async () => {
+    const t = new HttpTransport(HTTPS, "tok", "vault", "", "", "", true, "kid1");
+    const sent = async () => { req.mockReset(); req.mockResolvedValue(res(200, { json: { version: 0, upserts: [], deletes: [] } })); await t.changes(0); return headersOf()["x-selfsync-e2ee-key"]; };
+    expect(await sent()).toBe("kid1");
+    t.setEncrypted(true, "kid2"); expect(await sent()).toBe("kid2");
+    t.setEncrypted(true); expect(await sent()).toBeUndefined();
+    t.setEncrypted(false, "kid2"); expect(await sent()).toBeUndefined();
+  });
+
+  it("rotateKey names the copy, the key it replaces and the version it was taken at (D0125)", async () => {
+    req.mockResolvedValue(res(200));
+    await HttpTransport.rotateKey(HTTPS + "/", "tok", "my notes", ".rotate-1", "vid", 7);
+    expect(req.mock.calls[0][0]).toMatchObject({ url: `${HTTPS}/api/v/my%20notes/rotate`, method: "POST", headers: { authorization: "Bearer tok" } });
+    expect(JSON.parse((req.mock.calls[0][0] as any).body)).toEqual({ staging: ".rotate-1", from_vault_id: "vid", expected_version: 7 });
+    req.mockResolvedValue(res(409, { text: "the vault changed since the copy" }));
+    await expect(HttpTransport.rotateKey(HTTPS, "tok", "v", ".rotate-1", "vid", 7)).rejects.toMatchObject({ info: { status: 409 } });
+  });
+
   it("keyring(): 200 is the text verbatim, 404 is not found, no header, anything else throws tagged Keyring", async () => {
     const t = new HttpTransport(HTTPS, "tok", "vault", "", "", "", true);
     req.mockResolvedValue(res(200, { text: '{"version":1}' }));

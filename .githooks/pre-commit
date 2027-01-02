@@ -3,6 +3,12 @@
 # Enable: git config core.hooksPath .githooks   |   bypass once: SKIP_KEEL=1 git commit ...
 [ "$SKIP_KEEL" = "1" ] && { echo 'pre-commit: SKIP_KEEL=1 — keel gate skipped'; exit 0; }
 
+# A staged client test must not import a module this commit lacks: it turns CI red (D0113, issue013).
+# A DoD that passed must not be reworded without a new verdict (D0126).
+if command -v node >/dev/null 2>&1; then
+  (cd "$(git rev-parse --show-toplevel)" && node client/scripts/check-staged-test-imports.mjs && node client/scripts/check-dod-edits.mjs) || exit 1
+fi
+
 # Resolve the binary the SAME way the in-loop Claude hooks do (.claude/settings.json), in the same
 # order: an explicit override, then the machine-local install under .keel/bin (gitignored, so a
 # fresh clone has none), then the engine-version-pinned directory, then PATH. Before this, the hook

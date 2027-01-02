@@ -71,6 +71,7 @@ export const TYPE_ROLES: Record<string, TypeRole> = {
   MissingRequest: "request",
   RegisterRequest: "request",
   CreateVaultRequest: "request",
+  RotateKeyRequest: "request",
 };
 
 // Types that are covered for DRIFT (their fields ride in the signature + its hash, and the runtime response
@@ -80,7 +81,7 @@ export const TYPE_ROLES: Record<string, TypeRole> = {
 // review pass found the 1.27 client was refusing ALL sync against a 1.24–1.26 server over additive share
 // metadata; owner-directed: make them non-gating). A REAL problem in one of these still surfaces at runtime
 // where the client actually reads it (validateSharedVaults/VaultShares/ShareLinks throw on a bad shape).
-export const NON_GATING_TYPES = new Set(["SharedVault", "VaultShares", "GrantView", "LinkInfo"]);
+export const NON_GATING_TYPES = new Set(["SharedVault", "VaultShares", "GrantView", "LinkInfo", "RotateKeyRequest"]);
 
 // An endpoint entry ("METHOD /path") belongs to the share-management / admin feature (not core sync) → its
 // presence must not gate core note sync (Fix 1 symmetry). Covers /api/shared, /api/share-links*, /api/share-
@@ -88,8 +89,9 @@ export const NON_GATING_TYPES = new Set(["SharedVault", "VaultShares", "GrantVie
 export function isNonGatingEndpoint(entry: string): boolean {
   const path = entry.split(" ")[1] ?? "";
   // E2EE (D0102, spec section 4.4): the two GET keyring routes are additive. A new plugin keeps syncing a
-  // plaintext vault on an old server that lacks them, and reads their absence as "no keyring" (404).
-  return path.startsWith("/api/share") || path.startsWith("/api/admin") || path.endsWith("/keyring");
+  // plaintext vault on an old server that lacks them, and reads their absence as "no keyring" (404). The rotate
+  // route (D0125) is checked when the owner asks for a key change, never at connect.
+  return path.startsWith("/api/share") || path.startsWith("/api/admin") || path.endsWith("/keyring") || path.endsWith("/rotate");
 }
 
 export interface Delta {

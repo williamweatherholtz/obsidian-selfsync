@@ -28,14 +28,17 @@ const MAX_CHUNK_BYTES: usize = 1024 * 1024;
 // scoped(), which checks it AFTER authorization and existence against the handle's encrypted flag, so a
 // non-grantee still gets the bare 403 and no caller learns whether a vault exists or is encrypted. The
 // one exemption inside scoped() is GET keyring. Infallible: an absent header reads as false.
-#[derive(Clone, Copy, Debug)]
-pub struct E2eeHeader(pub bool);
+// `x-selfsync-e2ee-key` (D0125) names the key the device holds by its public id. After a rotation a device with
+// the old key, or a plugin too old to name one, is refused, so old-key content can never enter the new vault.
+#[derive(Clone, Debug)]
+pub struct E2eeHeader { on: bool, key: Option<String> }
 
 impl<S: Send + Sync> axum::extract::FromRequestParts<S> for E2eeHeader {
     type Rejection = std::convert::Infallible;
     async fn from_request_parts(parts: &mut axum::http::request::Parts, _st: &S) -> Result<Self, Self::Rejection> {
         let on = parts.headers.get("x-selfsync-e2ee").and_then(|v| v.to_str().ok()).map(|s| s.trim() == "1").unwrap_or(false);
-        Ok(E2eeHeader(on))
+        let key = parts.headers.get("x-selfsync-e2ee-key").and_then(|v| v.to_str().ok()).map(|s| s.trim().to_string());
+        Ok(E2eeHeader { on, key })
     }
 }
 
@@ -90,11 +93,16 @@ async fn scoped_with(
     // keyring vault gets 403 with the fixed body. Reads the in-memory flag only (a corrupt vault still
     // answers). The flag read takes the per-vault read lock, so it runs on the blocking pool like every
     // other lock in this file (R10-D3): a commit or reindex holding the write lock must never stall an
-    // async worker. A request that carries the header pays nothing, so a plaintext vault is unchanged.
-    if guard == Guard::Enforce && !e2ee.0 {
+    // async worker.
+    if guard == Guard::Enforce {
         let h2 = h.clone();
-        let encrypted = blocking(move || Ok(rlock(&h2.vault)?.encrypted())).await?;
-        if encrypted { return Err(AppError::E2eeRequired); }
+        blocking(move || {
+            let v = rlock(&h2.vault)?;
+            if !v.encrypted() { return Ok(()); }
+            if !e2ee.on { return Err(AppError::E2eeRequired); }
+            if !v.accepts_key(e2ee.key.as_deref()) { return Err(AppError::Unavailable(crate::error::E2EE_KEY_CHANGED_MSG.into())); }
+            Ok(())
+        }).await?;
     }
     Ok((owner, vault, h))
 }
@@ -439,6 +447,29 @@ pub async fn delete_own_vault(
     st.purge_vault(&user, &vault).map_err(|e| AppError::Internal(format!("could not delete vault: {e}")))?;
     log::info!("[{user} delete-own-vault] {vault}");
     audit(action::VAULT_DELETE, &user, &format!("{user}/{vault}"), outcome::SUCCESS, &ip);
+    Ok(StatusCode::OK)
+}
+
+// Key rotation (D0125): replace the caller's OWN encrypted vault with the re-encrypted copy its device uploaded.
+// 409 when the vault moved on since the copy (the device copies the difference and asks again) or its key did.
+pub async fn rotate_key(
+    AuthToken(user): AuthToken, State(st): State<AppState>, ClientIp(ip): ClientIp,
+    Path(pp): Path<HashMap<String, String>>, Json(req): Json<crate::protocol::RotateKeyRequest>,
+) -> Result<StatusCode, AppError> {
+    let vault = pp.get("vault").cloned().ok_or_else(|| AppError::BadRequest("missing vault".into()))?;
+    if !crate::users::safe_name(&vault) || !crate::users::safe_name(&req.staging) || !req.staging.starts_with(crate::state::ROTATE_PREFIX) {
+        return Err(AppError::BadRequest("invalid vault".into()));
+    }
+    if !st.vault_exists(&user, &vault) || !st.vault_exists(&user, &req.staging) { return Err(AppError::NotFound); }
+    let (st2, u2, v2) = (st.clone(), user.clone(), vault.clone());
+    blocking(move || st2.rotate_vault(&u2, &v2, &req.staging, &req.from_vault_id, req.expected_version).map_err(|e| match e.kind() {
+        std::io::ErrorKind::AlreadyExists => AppError::Conflict(e.to_string()),
+        std::io::ErrorKind::InvalidInput => AppError::BadRequest(e.to_string()),
+        std::io::ErrorKind::NotFound => AppError::NotFound,
+        _ => AppError::Internal(format!("key rotation failed: {e}")),
+    })).await?;
+    log::info!("[{user} rotate-key] {vault}");
+    audit(action::VAULT_KEY_ROTATE, &user, &format!("{user}/{vault}"), outcome::SUCCESS, &ip);
     Ok(StatusCode::OK)
 }
 

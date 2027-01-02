@@ -15,7 +15,7 @@ export const E2EE_SCOPE = (vault: string, owner = "") =>
 
 /** The shared Node transport plus the plugin's E2EE wire: x-selfsync-e2ee: 1 on every vault-scoped request when `e2ee`. */
 export class E2eeNodeTransport extends NodeTransport {
-  constructor(base: string, token: string, vault: string, owner = "", private e2ee = true) { super(base, token, vault, owner); }
+  constructor(base: string, token: string, vault: string, owner = "", private e2ee = true, private keyId = "") { super(base, token, vault, owner); }
   /** The server restarted on another port (the corrupt-index clause): point this transport at it. */
   rebase(base: string): void { this.base = base; }
   static async createVault(base: string, token: string, name: string, keyring?: string): Promise<void> {
@@ -35,7 +35,7 @@ export class E2eeNodeTransport extends NodeTransport {
     });
     if (!r.ok) throw new Error(`deleteVault ${r.status}`);
   }
-  protected h(): Record<string, string> { return this.e2ee ? { ...super.h(), "x-selfsync-e2ee": "1" } : super.h(); }
+  protected h(): Record<string, string> { return this.e2ee ? { ...super.h(), "x-selfsync-e2ee": "1", ...(this.keyId ? { "x-selfsync-e2ee-key": this.keyId } : {}) } : super.h(); }
   // The two writes carry the server's body in the error: a 422 names the cause (spec section 4.6).
   async putChunk(hash: string, bytes: Uint8Array): Promise<void> {
     const r = await fetch(this.v(`/chunk/${hash}`), { method: "PUT", headers: this.h(), body: new Blob([bytes as BlobPart]) });

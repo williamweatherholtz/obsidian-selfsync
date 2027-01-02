@@ -191,7 +191,9 @@ export class SyncEngine {
     // held-review resolver's LOCAL base mutation (no network), so it must still run after a link failure — else
     // its awaiting promise would hang forever + the user's accept/keep would silently no-op (issuePrimaryHeld-
     // ResolverSerialization HIGH critique). disconnect/unload are preserved as before.
-    this.queue = this.queue.filter((q) => q.kind === "disconnect" || q.kind === "unload" || q.kind === "task");
+    // A `connect` asked for while a pass was running is kept too: dropping it made a user's Reconnect wait out the
+    // recovery timer. Not after a failed connect, whose own retry is the timer (no tight loop).
+    this.queue = this.queue.filter((q) => q.kind === "disconnect" || q.kind === "unload" || q.kind === "task" || (q.kind === "connect" && where !== "connect"));
     this.fx.scheduleRecovery(recoveryFor(cls));
   }
 

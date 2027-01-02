@@ -55,7 +55,7 @@ describe("connect: the keyring decision table", () => {
     await until(() => p.statusText() === "idle" && p.blockReason() === null);
     expect(p.e2eePin()).toEqual({ e2eeVaultId: ring.vid, vk: ring.vk });
     expect(p.contentCodec().encrypted).toBe(true);
-    expect((api as any).setEncrypted).toHaveBeenLastCalledWith(true);
+    expect((api as any).setEncrypted).toHaveBeenLastCalledWith(true, ring.vid);
     expect(p.getLogText()).toContain("joined the encrypted vault on this device");
     expect(p.addDeviceLink()).toContain("e2ee=1");
     await p.reconnect(); await flush();
@@ -78,7 +78,7 @@ describe("connect: the keyring decision table", () => {
   });
 
   it.each([
-    ["a different vault id", () => JSON.stringify({ ...JSON.parse(ring.text), vault_id: b64(new Uint8Array(16).fill(7)) }), "belongs to a different vault id"],
+    ["a different vault id", () => JSON.stringify({ ...JSON.parse(ring.text), vault_id: b64(new Uint8Array(16).fill(7)) }), "now uses a different key"],
     ["a record that does not parse", () => "not json", "does not parse"],
   ])("a pinned device blocks when the server's record has %s", async (_n, text, reason) => {
     const { p } = await boot({ settings: pinFor(), preOnload: withKeyring(() => ({ found: true, text: text() })) });

@@ -41,6 +41,7 @@ const SEED_VAULT = REAL_URL ? `e2e-seed-${RUN}` : "seed";
 const ENC_VAULT = REAL_URL ? `e2e-enc-${RUN}` : "enc";
 // 16 chars, not the login password (the dialog refuses a password equal to it), never reused anywhere.
 const ENC_PASSWORD = `e2e-pass-${RUN}-${randomUUID().slice(0, 4)}`;
+const NEW_PASSWORD = `e2e-new-${RUN}-${randomUUID().slice(0, 4)}`; // after the key change
 const CONTROL = `SELFSYNC-CONTROL-${randomUUID()}`; // written to the PLAINTEXT seed vault: the grep must find it
 const MARKER = `SELFSYNC-E2EE-MARKER-${randomUUID()}`; // written to the ENCRYPTED vault: the grep must not
 const MEASURE_OUT = path.join(os.tmpdir(), "selfsync-e2ee-measure.json");
@@ -269,10 +270,52 @@ test("an encrypted vault created and joined through the plugin's dialogs syncs b
   } else {
     measure.grep = `run on the server host: grep -rl -- '${MARKER}' <DATA_ROOT>   (expected: no output)`;
   }
+  // CHANGE THE KEY (D0125) from device A's own dialog. Device B, still holding the old key, stops with the changed-key
+  // card; it re-enrols through its own dialog with the new password, and notes cross both ways again.
+  const open = (page: Page, method: "openRotateKey" | "reenrol") => page.evaluate((m) => {
+    (globalThis as unknown as { app: { plugins: { plugins: Record<string, Record<string, () => void>> } } }).app.plugins.plugins["selfsync"][m]();
+  }, method);
+  await open(pageA, "openRotateKey");
+  const rotateModal = pageA.locator(".modal-container", { hasText: "Change the encryption key" });
+  const fill = async (pw: string) => {
+    for (const i of [0, 1]) await rotateModal.locator("input[type=password]").nth(i).fill(pw);
+    await rotateModal.getByRole("button", { name: "Change key" }).click();
+  };
+  await fill(ENC_PASSWORD); // the password the removed person knows is refused
+  await expect(rotateModal.locator("p").filter({ hasText: "current encryption password" })).toBeVisible({ timeout: 60_000 });
+  await fill(NEW_PASSWORD);
+  const tRotate = Date.now();
+  await expect(rotateModal).toBeHidden({ timeout: 120_000 });
+  measure.rotateSeconds = seconds(tRotate);
+  const rotated = await pinFor(pageA, ENC_VAULT);
+  expect(rotated!.e2eeVaultId).not.toBe(pinA!.e2eeVaultId);
+  await expect.poll(() => pluginStatus(pageA), { timeout: 60_000 }).toMatch(healthy);
+  const tCard = Date.now();
+  // The state in which the card offers Re-enrol.
+  await expect.poll(() => pageB.evaluate(() => String((globalThis as unknown as { app: { plugins: { plugins: Record<string, { blockReason(): string | null }> } } }).app.plugins.plugins["selfsync"].blockReason())), { timeout: 30_000, intervals: [250] }).toMatch(/keyring.?changed/i);
+  measure.otherDeviceToldSeconds = seconds(tCard);
+  const changedModal = pageB.locator(".modal-container", { hasText: "Re-enrol this device" });
+  await open(pageB, "reenrol");
+  await expect(changedModal).toBeVisible({ timeout: 30_000 });
+  await changedModal.locator("input[type=password]").fill(NEW_PASSWORD);
+  await changedModal.locator("button.mod-cta").click();
+  await expect(changedModal).toBeHidden({ timeout: 120_000 });
+  await expect.poll(async () => (await pinFor(pageB, ENC_VAULT))!.vk, { timeout: 30_000 }).toBe(rotated!.vk);
+  await createNote(pageA, "after-key-change.md", `${MARKER} under the new key`);
+  await expect.poll(() => readNote(pageB, "after-key-change.md"), { timeout: 120_000, intervals: [500] }).toBe(`${MARKER} under the new key`);
+  await modifyNote(pageB, "secret.md", `${MARKER} edited on B after the change`);
+  await expect.poll(() => readNote(pageA, "secret.md"), { timeout: 120_000, intervals: [500] }).toBe(`${MARKER} edited on B after the change`);
+  for (const pg of [pageA, pageB]) {
+    const conflicts = await pg.evaluate(() => (globalThis as unknown as { app: { vault: { getFiles(): { path: string }[] } } }).app.vault.getFiles().map((f) => f.path).filter((f) => f.includes("(conflict ")));
+    expect(conflicts, "nobody had unsynced changes, so nothing conflicts").toEqual([]);
+  }
+  if (server) for (const secret of [MARKER, NEW_PASSWORD]) expect(grepTree(server.dataRoot, secret)).toEqual([]);
+
   // The plugin's own data on each device never holds the password either (only the pin: vault id + vk).
   for (const s of [stagedA, stagedB]) {
     const data = fs.readFileSync(path.join(s!.vaultDir, ".obsidian", "plugins", "selfsync", "data.json"), "utf8");
     expect(data).not.toContain(ENC_PASSWORD);
+    expect(data).not.toContain(NEW_PASSWORD);
   }
 
   fs.writeFileSync(MEASURE_OUT, JSON.stringify(measure, null, 2));

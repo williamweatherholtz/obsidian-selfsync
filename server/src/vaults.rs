@@ -25,7 +25,13 @@ pub async fn create_vault(
     // directory tree; without a limit an authenticated user could loop create → unbounded RAM +
     // inode growth that degrades every tenant.
     const MAX_VAULTS_PER_USER: usize = 100;
-    let existing = st.list_vaults(&user);
+    // Key rotation (D0125): a staging copy has a reserved, hidden name, is always encrypted, and has its own cap so
+    // an account at its vault limit can still rotate. The names of a swap in progress are the server's alone.
+    let staging = req.name.starts_with(crate::state::ROTATE_PREFIX);
+    if crate::state::is_internal_dir(&req.name) && (!staging || req.keyring.is_none()) {
+        return Err(AppError::BadRequest("that vault name is reserved".into()));
+    }
+    let existing = if staging { st.list_staging(&user) } else { st.list_vaults(&user) };
     if existing.len() >= MAX_VAULTS_PER_USER {
         return Err(AppError::BadRequest("vault limit reached for this account".into()));
     }
