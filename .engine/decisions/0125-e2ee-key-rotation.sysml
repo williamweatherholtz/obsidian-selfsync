@@ -22,4 +22,6 @@ package Decision0125 {
     // acceptance event (D0121 review-queue sign-off; D0066/D0106 — human-judged, not fabricated)
     verification d0125Accept : Test { :>> id = "14d0fcdb-be2e-480d-a630-842cea8f4e43"; :>> method = VerificationMethod::confirmation; :>> procedureText = "recorded from chat - their words, verbatim: “Accept both, push the keel fix, prepare the summary. And our tests should be scoped sufficiently such that they're conclusive. If keel wasn't, raise an issue (right?)” WARN: read-back - the quoted words do not name d0125 (D0201 B); recorded as given (D0423)."; }
     part d0125AcceptR1 : TestResult { :>> id = "40a2ed95-2cc1-4cf5-a99f-5427ca2f4b79"; :>> outcome = VerdictKind::pass; :>> judgedAgainst = "218446c"; :>> judgedAt = "2027-01-02"; :>> judgedBy = "wweatherholtz"; :>> createdBy = "ai"; }
+    // The decision text drops this task: the key change also changes the password.
+    #Supersede dependency from d0125 to e2eePasswordChange;
 }

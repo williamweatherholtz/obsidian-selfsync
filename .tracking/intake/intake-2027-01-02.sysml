@@ -29,4 +29,12 @@ package ProjectIntake20270102 {
         :>> text = "## Not fixed [x] Accept the risk in all nine - RECOMMENDED. ## Fixed, with a gap [x] Accept the fixes, but close the gaps I tick. Ticked (left out of this ruling): issueCasePathDivergence: A folder renamed only in capitals stopped syncing; issueMountBaseIsolation: A combined folder could corrupt another folder's sync records. ## Proved by reading [x] Accept the reading - RECOMMENDED. ## Notes and settings [x] Confirm all as fixed - RECOMMENDED. ## Security [x] Confirm all as fixed - RECOMMENDED. ## Status and speed [x] Confirm all as fixed - RECOMMENDED. ## Server and build [x] Confirm all as fixed - RECOMMENDED. ## Your role [x] Supervisor - RECOMMENDED";
         :>> saidBy = "wweatherholtz"; :>> saidAt = "2027-01-02"; :>> channel = StatementChannel::chat;
     }
+
+    part st035 : Statement {
+        :>> id = "de715fc5-9226-4392-a16f-10467a902714";
+        :>> title = "Owner confirms issue037 to issue039 as fixed and says continue";
+        :>> createdAt = "2027-01-02"; :>> createdBy = "ai";
+        :>> text = "Accepted. Continue";
+        :>> saidBy = "wweatherholtz"; :>> saidAt = "2027-01-02"; :>> channel = StatementChannel::chat;
+    }
 }
