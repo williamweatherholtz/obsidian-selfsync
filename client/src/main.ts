@@ -1052,6 +1052,8 @@ export default class SelfSyncPlugin extends Plugin {
     // Mobile suspends the app (freezing timers) when backgrounded, so a config change made just before
     // backgrounding — or on another device while this one slept — isn't caught until the next scan
     // tick. On resume, force a config re-scan immediately instead of waiting up to CONFIG_SCAN_INTERVAL_MS.
+    // Quitting the app does not run onunload, so records still waiting on the save delay would be lost (issue039).
+    this.registerEvent(this.app.workspace.on("quit", (tasks) => { tasks.addPromise(this.writeIfDirty()); }));
     if (typeof document !== "undefined") this.registerDomEvent(document, "visibilitychange", () => { if (document.visibilityState === "visible") this.onResume(); });
     // Event-driven config detection where the `raw` FS event is unreliable (mobile): Obsidian's UI events
     // are proxies for "config probably changed" — a theme/snippet/appearance edit fires css-change; a
@@ -1101,7 +1103,8 @@ export default class SelfSyncPlugin extends Plugin {
     }
     // Panel H4: a debounced base write must not be lost to the unload — flush it now (the write itself is async;
     // saveData is the host's own persistence and completes independently of this instance).
-    if (this.persistTimer !== undefined) { window.clearTimeout(this.persistTimer); this.persistTimer = undefined; void this.persist(); }
+    if (this.persistTimer !== undefined) { window.clearTimeout(this.persistTimer); this.persistTimer = undefined; }
+    void this.writeIfDirty();
     this.log("plugin unloaded");
   }
 
@@ -3846,8 +3849,12 @@ export default class SelfSyncPlugin extends Plugin {
         onEvent: (scope) => {
           if (!this.mountScopes.includes(scope)) return; // removed mid-pass (C1): don't resurrect the state we just deleted
           if (scope.state === "failed") { if (!scope.failedAt) scope.failedAt = Date.now(); } else scope.failedAt = undefined; // stamp/clear the backoff clock (R4-F2)
-          this.mountStateStore[scope.runtime.key] = scope.runtime.toPersist();
-          void this.persist(); // durably keep each mount's own base+cursor (single-flight coalesced)
+          const tag = scope.runtime.persistTag();
+          if (tag !== scope.savedTag) { // save each mount's own base+cursor, but only when they moved: this fires on every poll
+            scope.savedTag = tag;
+            this.mountStateStore[scope.runtime.key] = scope.runtime.toPersist();
+            this.schedulePersist();
+          }
           this.renderLight(); // fold the mount health into the indicator (+ the live Status hero via statusListener)
           this.bumpMountUi(); // refresh the per-mount rows live too (R10-F2, debounced)
         },
@@ -4381,7 +4388,7 @@ export default class SelfSyncPlugin extends Plugin {
     // switch-away re-first-contacts rather than restoring a stale base. (The in-session half is switchToVault.)
     this.invalidateSelfReferentialMountBases(this.settings.vaultOwner ?? "", this.settings.vaultId ?? "");
   }
-  async saveSettings() { this.persistDirty = true; await this.persist(); }
+  async saveSettings() { await this.persist(); }
   // For a COSMETIC field that changes on every pass (lastSyncedAt): mark it dirty and let a long
   // debounce carry it, instead of paying a whole-data.json write per reconcile. data.json holds the base,
   // so one write is MEGABYTES on a real vault (measured: ~10.5 MB for 2,000 notes x 5 KB) - on Windows
@@ -4391,7 +4398,7 @@ export default class SelfSyncPlugin extends Plugin {
   private schedulePersistLazy(): void {
     this.persistDirty = true;
     if (this.unloading || this.lazyPersistTimer !== undefined) return;
-    this.lazyPersistTimer = window.setTimeout(() => { this.lazyPersistTimer = undefined; void this.persist(); }, LAZY_PERSIST_MS);
+    this.lazyPersistTimer = window.setTimeout(() => { this.lazyPersistTimer = undefined; void this.writeIfDirty(); }, LAZY_PERSIST_MS);
   }
   // A PER-KEYSTROKE settings edit must not write data.json. persist() serializes the whole base map
   // (every entry, up to 1 MiB of text each - panel H4), so a text field wired to the immediate
@@ -4404,7 +4411,7 @@ export default class SelfSyncPlugin extends Plugin {
   async flushSettings(): Promise<void> {
     if (this.persistTimer !== undefined) { window.clearTimeout(this.persistTimer); this.persistTimer = undefined; }
     if (this.lazyPersistTimer !== undefined) { window.clearTimeout(this.lazyPersistTimer); this.lazyPersistTimer = undefined; }
-    await this.persist(); // a no-op when nothing is dirty, so closing the settings tab is free
+    await this.writeIfDirty(); // a no-op when nothing is dirty, so closing the settings tab is free
   }
   // Panel H4 (2026-09-11): the base is persisted whole (every entry, up to 1 MiB of text each) and used to be written
   // on EVERY setBase — during a pass that is a continuous stringify+write loop of the entire data.json on the host's
@@ -4418,7 +4425,7 @@ export default class SelfSyncPlugin extends Plugin {
     this.persistDirty = true;
     if (this.unloading) return; // the unload path flushes once itself
     if (this.persistTimer !== undefined) return;
-    this.persistTimer = window.setTimeout(() => { this.persistTimer = undefined; void this.persist(); }, PERSIST_DEBOUNCE_MS);
+    this.persistTimer = window.setTimeout(() => { this.persistTimer = undefined; void this.writeIfDirty(); }, PERSIST_DEBOUNCE_MS);
   }
   // CONC-1: SINGLE-FLIGHT persistence. reconcileAll fires `void persist()` once per setBase, so
   // dozens of saveData writes to the same data.json used to be in flight at once; on a store that
@@ -4426,24 +4433,30 @@ export default class SelfSyncPlugin extends Plugin {
   // snapshot overwrites a later one and a base entry is LOST on disk — corrupting the next merge's
   // ancestor. Serialize instead: one writer at a time, and coalesce concurrent calls into a single
   // trailing write that re-snapshots the latest state, so the last write always reflects the newest base.
-  private persisting = false;
+  private persistRun?: Promise<void>; // the write in progress, if any
   private persistPending = false;
-  private async persist(): Promise<void> {
-    if (!this.persistDirty) return; // nothing changed → do not rewrite megabytes of base for nothing
-    if (this.persisting) { this.persistPending = true; return; }
-    this.persisting = true;
-    try {
-      do {
-        this.persistPending = false;
-        this.persistDirty = false;
-        // Snapshot INSIDE the loop so a coalesced trailing write captures the latest base/settings.
-        const snapshot = { schemaVersion: this.dataSchemaVersion, settings: this.settings, base: this.base.toJSON(), mountState: this.mountStateStore };
-        // The breadcrumb carries the SIZE: a hang inside this write leaves a `beg persist bytes=N` with no
-        // `end`, which both names the culprit and says how much was being written.
-        const done = this.fileLog?.begin("persist", `entries=${this.base.paths().length} bytes=${JSON.stringify(snapshot).length}`);
-        try { await this.saveData(snapshot); done?.(); }
-        catch (e: any) { done?.(`FAILED ${e?.message ?? e}`); this.log(`WARNING: could not save settings/base: ${e?.message ?? e}`, true); }
-      } while (this.persistPending);
-    } finally { this.persisting = false; }
+  // Save NOW: the caller changed something. It marks the state itself, because callers that had to remember to did not:
+  // every direct call was silently skipped, and a mount's records reached the disk only by luck (issue039).
+  private persist(): Promise<void> { this.persistDirty = true; return this.writeIfDirty(); }
+  // For timers and shutdown only. Resolves once everything dirty at the time of the call is on disk, including when a
+  // write is already running: "drop the base BEFORE removing the file" (keepRoMountEdits) depends on that.
+  private writeIfDirty(): Promise<void> {
+    if (this.persistRun) { if (this.persistDirty) this.persistPending = true; return this.persistRun; }
+    if (!this.persistDirty) return Promise.resolve(); // nothing changed → do not rewrite megabytes of base for nothing
+    this.persistRun = this.writeAll().finally(() => { this.persistRun = undefined; });
+    return this.persistRun;
+  }
+  private async writeAll(): Promise<void> {
+    do {
+      this.persistPending = false;
+      this.persistDirty = false;
+      // Snapshot INSIDE the loop so a coalesced trailing write captures the latest base/settings.
+      const snapshot = { schemaVersion: this.dataSchemaVersion, settings: this.settings, base: this.base.toJSON(), mountState: this.mountStateStore };
+      // The breadcrumb carries the SIZE: a hang inside this write leaves a `beg persist bytes=N` with no
+      // `end`, which both names the culprit and says how much was being written.
+      const done = this.fileLog?.begin("persist", `entries=${this.base.paths().length} bytes=${JSON.stringify(snapshot).length}`);
+      try { await this.saveData(snapshot); done?.(); }
+      catch (e: any) { done?.(`FAILED ${e?.message ?? e}`); this.log(`WARNING: could not save settings/base: ${e?.message ?? e}`, true); }
+    } while (this.persistPending);
   }
 }

@@ -33,6 +33,61 @@ async function bootMounted(mounts: Mount[], files: Record<string, Record<string,
 }
 const names = (n: number, prefix = "f") => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${prefix}${i}.md`, `body ${i}`]));
 
+// issue039: the pass stored a mount's records and called persist(), which skipped the write because nothing had
+// marked the state changed. Left stale on disk, they turned the next source edit after a restart into a conflict copy.
+describe("a mount's own records are saved when they change, and only then", () => {
+  const saved = (m: Awaited<ReturnType<typeof bootMounted>>) => (m.any._data as any)?.mountState?.[syncKey]?.base ?? {};
+  const settled = async (m: Awaited<ReturnType<typeof bootMounted>>) => { m.any.persistDirty = false; await m.p.flushSettings(); };
+
+  it("a source change reaches data.json with no other save; an idle pass writes nothing", async () => {
+    const m = await bootMounted([sync], { "/own": { "a.md": "v1" } });
+    await m.p.flushSettings();
+    const first = saved(m)["a.md"].hash;
+    const write = vi.spyOn(m.p, "saveData");
+    await m.pass(); await m.pass();
+    await settled(m);
+    expect(write).not.toHaveBeenCalled();
+    await m.servers["/own"].put("a.md", "v2");
+    await m.pass();
+    expect(m.any.persistTimer).toBeDefined(); // queued by the mount pass itself
+    await m.p.flushSettings();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(saved(m)["a.md"].hash).not.toBe(first);
+  });
+
+  it("persist() always writes, and waits for a write that is already running", async () => {
+    const m = await bootMounted([]);
+    await m.p.flushSettings();
+    let release!: () => void; let writes = 0;
+    vi.spyOn(m.p, "saveData").mockImplementation(async () => { if (++writes === 1) await new Promise<void>((r) => { release = r; }); });
+    const one = m.any.persist() as Promise<void>;
+    let done = false;
+    const two = (m.any.persist() as Promise<void>).then(() => { done = true; });
+    await flush();
+    expect([writes, done]).toEqual([1, false]); // the second caller's change is not on disk yet
+    release();
+    await Promise.all([one, two]);
+    expect(writes).toBe(2);
+    await m.any.writeIfDirty();
+    expect(writes).toBe(2); // nothing changed since
+  });
+
+  it("quitting the app or unloading the plugin writes what is still waiting", async () => {
+    const m = await bootMounted([]);
+    await m.p.flushSettings();
+    const write = vi.spyOn(m.p, "saveData");
+    m.any.schedulePersist();
+    const waits: Promise<unknown>[] = [];
+    m.fire("quit", { addPromise: (p: Promise<unknown>) => waits.push(p) });
+    await Promise.all(waits);
+    expect(write).toHaveBeenCalledTimes(1);
+    m.any.schedulePersistLazy();
+    m.p.onunload();
+    await flush();
+    expect(write).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("mount lifecycle", () => {
   it("pulls a source into its folder, subscribes to it, and reports state and folders", async () => {
     const m = await bootMounted([pull, sync], { "bob/src": { "a.md": "from bob" }, "/own": { "d/b.md": "mine" } });

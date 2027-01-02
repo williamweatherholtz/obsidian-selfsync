@@ -16,7 +16,8 @@ export const MAX_MOUNT_FAILS = 3;
 // A live mount = its isolated runtime + its FSM state + a consecutive-failure counter. `failedAt` (ms) is
 // stamped by the caller when the scope reaches `failed`, so it can be retried after a backoff (R4-F2). The
 // caller (main.ts) owns the array and reads `.state` for the aggregate status fold after each pass.
-export interface MountScope { runtime: MountRuntime; state: MountState; fails: number; failedAt?: number; forceFull?: boolean }
+// savedTag: runtime.persistTag() of the records last handed to the plugin for saving.
+export interface MountScope { runtime: MountRuntime; state: MountState; fails: number; failedAt?: number; forceFull?: boolean; savedTag?: string }
 
 export interface MountSyncHooks {
   onEvent?: (scope: MountScope) => void;   // fired on every state change (drives the status light + persistence)

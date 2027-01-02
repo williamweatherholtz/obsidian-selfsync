@@ -236,5 +236,7 @@ export class MountRuntime {
     if (floor !== undefined && (this.histFloor === undefined || floor > this.histFloor)) this.histFloor = floor;
   }
   // Snapshot the OWN base + cursor + source-history floor for persistence (stored under this.key).
+  /** Changes exactly when toPersist() would, so a pass that changed nothing costs no write (issue002, issue039). */
+  persistTag(): string { return `${this.base.revision}|${this.state.version}|${this.histFloor}`; }
   toPersist(): MountPersist { return { base: this.base.toJSON(), version: this.state.version, historyFloor: this.histFloor }; }
 }

@@ -59,6 +59,37 @@ export function identityIndex(keys: Iterable<string>, fs: PathFs): Map<string, s
   return m;
 }
 
+/** Every folder that holds one of `keys`: the spellings as held, and identity key → the FIRST spelling seen. */
+export interface FolderIndex { exact: Set<string>; byId: Map<string, string> }
+export function folderIndex(keys: Iterable<string>, fs: PathFs): FolderIndex {
+  const exact = new Set<string>(), byId = new Map<string, string>();
+  for (const k of keys) {
+    for (let i = k.lastIndexOf("/"); i > 0; i = k.lastIndexOf("/", i - 1)) {
+      const dir = k.slice(0, i);
+      if (exact.has(dir)) break; // its parents are in already
+      exact.add(dir);
+      const id = identityKey(dir, fs);
+      if (!byId.has(id)) byId.set(id, dir);
+    }
+  }
+  return { exact, byId };
+}
+
+/**
+ * `path` with its deepest known folder respelled the way `folders` spells it. A NEW file matches no whole path, so
+ * without this it kept the local spelling of its folder and the server ended up with two spellings of one folder
+ * (issue037). A folder spelling that is already in the index is left alone.
+ */
+export function adoptFolderSpelling(path: string, folders: FolderIndex, fs: PathFs): string {
+  for (let i = path.lastIndexOf("/"); i > 0; i = path.lastIndexOf("/", i - 1)) {
+    const dir = path.slice(0, i);
+    if (folders.exact.has(dir)) return path;
+    const known = folders.byId.get(identityKey(dir, fs));
+    if (known) return known + path.slice(i);
+  }
+  return path;
+}
+
 /**
  * Groups of two or more DISTINCT spellings in `keys` that are one file on `fs`. Empty when every key is
  * its own file. Used where the input should never hold such a group (a server manifest, the base).

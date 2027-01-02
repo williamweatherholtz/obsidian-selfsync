@@ -76,6 +76,14 @@ export async function serverHasFile(serverUrl: string, vault: string, filePath: 
   return r.status === 200;
 }
 
+/** Every live path the server holds in `vault`, sorted, without Obsidian's own config folder. */
+export async function serverFiles(serverUrl: string, vault: string, creds: Creds = ADMIN): Promise<string[]> {
+  const token = await loginToken(serverUrl, creds);
+  const r = await fetch(`${serverUrl}/api/v/${encodeURIComponent(vault)}/changes?since=0`, { headers: { authorization: `Bearer ${token}` } });
+  if (!r.ok) throw new Error(`changes ${r.status}`);
+  return ((await r.json()) as { upserts: { path: string }[] }).upserts.map((f) => f.path).filter((p) => !p.startsWith(".obsidian/")).sort();
+}
+
 /** Delete an own vault through the server API (the e2ee spec's real-server mode cleans up after itself). */
 export async function deleteVault(serverUrl: string, vault: string, creds: Creds = ADMIN): Promise<void> {
   const token = await loginToken(serverUrl, creds);

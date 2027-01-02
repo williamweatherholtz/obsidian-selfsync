@@ -2160,6 +2160,73 @@ describe("case-aware path identity on a case-insensitive filesystem (issueCasePa
     expect(s.srv.files.has("4 Archive/plans.md")).toBe(true);
     expect(s.srv.files.has("4 archive/plans.md")).toBe(false);
   });
+
+  // issue037: a NEW file has no same-file key, so it used to keep the local folder spelling and split the folder.
+  const under = (s: { srv: ReturnType<typeof fakeServer> }) => [...s.srv.files.keys()].filter((k) => k.toLowerCase().startsWith("4 archive")).sort();
+  for (const [route, sync] of [
+    ["full pass", (d: ReconcileDeps, _p: string) => reconcileAll(d).then(() => undefined)],
+    ["event path", (d: ReconcileDeps, p: string) => reconcilePath(d, p)],
+  ] as const) {
+    it(`${route}: a NEW file in the re-capitalised folder is pushed under the server's folder spelling, at any depth`, async () => {
+      const s = await seeded(ciIo(), true);
+      for (const p of ["4 Archive/new.md", "4 Archive/Sub/Deep.md"]) { s.io.m.set(p, enc(`${p}\n`)); await sync(s.d, p); }
+      expect(under(s)).toEqual(["4 archive/Sub/Deep.md", "4 archive/new.md", "4 archive/plans.md"]);
+      expect(s.io.m.has("4 Archive/new.md")).toBe(true); // the local spelling is the user's
+      const before = s.commits();
+      await reconcileAll(s.d); // settled: no echo, no delete, no second key
+      expect(s.commits()).toBe(before);
+      expect(under(s)).toHaveLength(3);
+      expect(s.errors).toEqual([]);
+    });
+  }
+
+  it("config scan: a NEW config file in a re-capitalised folder takes the base's folder spelling", async () => {
+    const io = ciIo(); const srv = fakeServer();
+    await serverPutBytes(srv.api, ".obsidian/snippets/a.css", enc("a{}\n"));
+    const d = deps(srv.api, io, { caseInsensitivePaths: true });
+    await reconcileAll(d);
+    io.m.set(".obsidian/Snippets/b.css", enc("b{}\n"));
+    await reconcileLocalConfig(d);
+    expect([...srv.files.keys()].sort()).toEqual([".obsidian/snippets/a.css", ".obsidian/snippets/b.css"]);
+  });
+
+  it("a folder the SERVER renamed wins over the old spelling still in the base", async () => {
+    const s = await seeded(ciIo(), true);
+    await s.srv.api.deleteFile("4 archive/plans.md", s.srv.files.get("4 archive/plans.md")!.version);
+    await serverPutBytes(s.srv.api, "4 ARCHIVE/plans.md", enc("# plans\n"));
+    s.io.m.set("4 archive/new.md", enc("new\n"));
+    await reconcileAll(s.d);
+    expect(under(s)).toEqual(["4 ARCHIVE/new.md", "4 ARCHIVE/plans.md"]);
+  });
+
+  it("two folder spellings that are BOTH live on the server are left as they are", async () => {
+    const s = await seeded(ciIo(), true);
+    await serverPutBytes(s.srv.api, "4 Archive/other.md", enc("other\n"));
+    s.io.m.set("4 Archive/new.md", enc("new\n"));
+    await reconcileAll(s.d);
+    expect(s.srv.files.has("4 Archive/new.md")).toBe(true);
+    expect(s.srv.files.has("4 archive/new.md")).toBe(false);
+  });
+
+  it("macOS: a NEW file in a folder spelled with a decomposed accent joins the composed folder", async () => {
+    const io = ciIo(); const srv = fakeServer();
+    const nfc = "Caf\u00e9", nfd = "Cafe\u0301";
+    await serverPutBytes(srv.api, `${nfc}/a.md`, enc("a\n"));
+    const d = deps(srv.api, io, { caseInsensitivePaths: true, normalizationInsensitivePaths: true });
+    await reconcileAll(d);
+    const read = io.read.bind(io); // this filesystem also treats both accent forms as one name
+    io.read = (p) => read(io.m.has(p) ? p : p.replace(nfc, nfd));
+    io.m.set(`${nfd}/b.md`, enc("b\n"));
+    await reconcilePath(d, `${nfd}/b.md`);
+    expect([...srv.files.keys()].sort()).toEqual([`${nfc}/a.md`, `${nfc}/b.md`]);
+  });
+
+  it("on a case-SENSITIVE filesystem a new file keeps its own folder spelling", async () => {
+    const s = await seeded(fakeIo(), false);
+    s.io.m.set("4 ARCHIVE/new.md", enc("new\n"));
+    await reconcileAll(s.d);
+    expect(s.srv.files.has("4 ARCHIVE/new.md")).toBe(true);
+  });
 });
 
 // SR-47 / UCA-52 (issueSyncToolCoexistenceUnguarded): a push whose content keeps RETURNING to an earlier value is

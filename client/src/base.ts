@@ -1,4 +1,4 @@
-import { PathFs, identityIndex, identityKey } from "./pathidentity";
+import { FolderIndex, PathFs, adoptFolderSpelling, folderIndex, identityIndex, identityKey } from "./pathidentity";
 
 // `size`/`mtime` are an OPTIONAL scan-skip hint (perf, Finding 2): the file's on-disk
 // (size, mtime) at the last time we confirmed it equals this base. A whole-vault reconcile
@@ -34,32 +34,46 @@ export class BaseStore {
       return [p, clean];
     }));
   }
+  /** Moves on every change toJSON() would show, so an owner can tell whether a saved copy is out of date. */
+  revision = 0;
   get(path: string): BaseEntry | undefined { return this.m.get(path); }
-  set(path: string, entry: BaseEntry): void { if (!this.m.has(path)) this.fold = undefined; this.m.set(path, entry); }
-  delete(path: string): void { if (this.m.delete(path)) this.fold = undefined; }
+  set(path: string, entry: BaseEntry): void { if (!this.m.has(path)) this.forgetIndexes(); this.m.set(path, entry); this.revision++; }
+  delete(path: string): void { if (this.m.delete(path)) { this.forgetIndexes(); this.revision++; } }
   paths(): string[] { return [...this.m.keys()]; }
   // Key rotation (D0125): the same content has a new identity under the new key. `ids` maps old identity to new. An entry
   // it does not cover keeps its old identity, which now equals nothing: both sides read as changed, as they should.
   rekey(ids: ReadonlyMap<string, string>): void {
-    for (const [p, e] of this.m) { const to = ids.get(e.hash); if (to) this.m.set(p, { ...e, hash: to }); }
+    for (const [p, e] of this.m) { const to = ids.get(e.hash); if (to) { this.m.set(p, { ...e, hash: to }); this.revision++; } }
   }
   // Same-file lookup: the base key that is the same on-disk file as `path` on `fs` (pathidentity.identityKey), if
   // any. Memoized — it used to be rebuilt from every key on EVERY single-path event whose path was not an exact key
   // (a folder rename of N files fired 2N rebuilds), which is O(N) synchronous work on the host's main thread per
   // event (panel H6). The memo is per-fs so a caller asking under different rules never reads a stale index.
   private fold?: Map<string, string>;
+  private folders?: FolderIndex;
   private foldFs?: string;
+  private forgetIndexes(): void { this.fold = undefined; this.folders = undefined; }
   foldSibling(path: string, fs: PathFs): string | undefined {
-    const fsTag = `${fs.caseInsensitive}|${fs.normInsensitive}`;
-    if (!this.fold || this.foldFs !== fsTag) { this.fold = identityIndex(this.m.keys(), fs); this.foldFs = fsTag; }
+    this.useFs(fs);
+    this.fold ??= identityIndex(this.m.keys(), fs);
     return this.fold.get(identityKey(path, fs));
+  }
+  // For a path with no same-file key: the path with its folder spelled as the base spells it (issue037). Memoized likewise.
+  adoptFolder(path: string, fs: PathFs): string {
+    this.useFs(fs);
+    this.folders ??= folderIndex(this.m.keys(), fs);
+    return adoptFolderSpelling(path, this.folders, fs);
+  }
+  private useFs(fs: PathFs): void {
+    const tag = `${fs.caseInsensitive}|${fs.normInsensitive}`;
+    if (this.foldFs !== tag) { this.forgetIndexes(); this.foldFs = tag; }
   }
   // Record the on-disk (size, mtime) of a file we've just confirmed equals its base, so the next
   // whole-vault pass can skip re-hashing it. Persisted (see toJSON) so the skip survives a reload
   // (issueScanSkipHintNotPersisted) — still a hint: absent/stale ⇒ fall back to hashing.
   stampStat(path: string, size: number, mtime: number): void {
     const e = this.m.get(path);
-    if (e) { e.size = size; e.mtime = mtime; }
+    if (e && (e.size !== size || e.mtime !== mtime)) { e.size = size; e.mtime = mtime; this.revision++; }
   }
   // Persist hash + text AND the (size, mtime) scan-skip hint (issueScanSkipHintNotPersisted,
   // 2026-08-02 — REVERSES the earlier drop-on-persist). Dropping the stamp meant EVERY plugin reload re-read

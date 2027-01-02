@@ -5,7 +5,7 @@ import { SyncApi, VaultIo, SyncState, ChunkCache, pushFile, pushBytes, fetchFile
 import { codecOf } from "./sync";
 import { ContentCodec, remoteIdentity } from "./e2ee/codec";
 import { BaseStore, BaseEntry, conflictCopyName, isConflictCopy } from "./base";
-import { PathFs, identityIndex, identityKey, identityGroups, pathViolation } from "./pathidentity";
+import { PathFs, adoptFolderSpelling, folderIndex, identityIndex, identityKey, identityGroups, pathViolation } from "./pathidentity";
 import { isMergeable, merge3 } from "./merge";
 import { ChangesResponse, CommitConflictError, CommitRejectedError, Deletion, FileMeta } from "./protocol";
 import { isEnabledListConfig, mergeEnabledPluginsJson } from "./configsync";
@@ -751,7 +751,7 @@ async function applyPull(d: ReconcileDeps, path: string, rmeta: FileMeta, expect
 // WITHOUT re-hashing the whole vault. Remote config changes arrive via the delta; a missed local
 // NOTE edit is caught by the slower whole-vault scan (doReconcileAll's forceFullScan), not here.
 export async function reconcileLocalConfig(d: ReconcileDeps): Promise<void> {
-  const local = aliasLocalPaths(d, await d.io.list(), d.base.paths());
+  const local = aliasLocalPaths(d, await d.io.list(), d.base.paths(), d.base.paths());
   const candidates = new Set<string>();
   for (const p of local.keys()) if (isConfig(p)) candidates.add(p);
   for (const p of d.base.paths()) if (isConfig(p)) candidates.add(p); // catch a LOCAL removal (base present, file gone)
@@ -834,17 +834,20 @@ function caseRenamedTombstones(d: ReconcileDeps, tombstoned: Iterable<string>, r
 }
 
 // Re-key the LOCAL listing onto the canonical spelling wherever a local path has no exact canonical match but a
-// same-file one. A local path that already IS a canonical key is untouched.
-function aliasLocalPaths<T>(d: ReconcileDeps, local: Map<string, T>, canonical: Iterable<string>): Map<string, T> {
+// same-file one. A local path that already IS a canonical key is untouched. A path with no same-file match is a NEW
+// file: it takes its folder's spelling from `inFolders` (issue037). The full pass passes the LIVE server paths there,
+// so a folder the server has renamed wins over the old spelling still in the base.
+function aliasLocalPaths<T>(d: ReconcileDeps, local: Map<string, T>, canonical: Iterable<string>, inFolders: Iterable<string>): Map<string, T> {
   const fs = pathFs(d);
   if (!aliasing(fs)) return local;
   const exact = new Set(canonical);
   const fold = identityIndex(exact, fs);
+  const folders = folderIndex(inFolders, fs);
   let out: Map<string, T> | null = null;
   for (const [p, v] of local) {
     if (exact.has(p)) continue;
-    const k = fold.get(identityKey(p, fs));
-    if (!k || k === p) continue;
+    const k = fold.get(identityKey(p, fs)) ?? adoptFolderSpelling(p, folders, fs);
+    if (k === p) continue;
     if (local.has(k)) {
       // The listing names BOTH spellings of one file — a filesystem with these rules cannot hold that, so either
       // the rules are wrong for this device or the adapter lies. Merging would silently pick one; say so instead.
@@ -862,8 +865,8 @@ function aliasLocalPaths<T>(d: ReconcileDeps, local: Map<string, T>, canonical: 
 export function canonicalLocalPath(d: ReconcileDeps, path: string): string {
   const fs = pathFs(d);
   if (!aliasing(fs) || d.base.get(path)) return path;
-  const k = d.base.foldSibling(path, fs); // memoized on the BaseStore (panel H6)
-  if (!k || k === path) return path;
+  const k = d.base.foldSibling(path, fs) ?? d.base.adoptFolder(path, fs); // both memoized on the BaseStore (panel H6)
+  if (k === path) return path;
   d.onPathAliased?.(path, k);
   return k;
 }
@@ -911,7 +914,7 @@ export async function reconcileAll(d: ReconcileDeps): Promise<ChangesResponse> {
   holdAmbiguous(d, "reconcileAll", [...remote.keys(), ...d.base.paths().filter((p) => !tombstonedNow.has(p))], held);
   if (d.ambiguousPaths) { d.ambiguousPaths.clear(); for (const id of held) d.ambiguousPaths.add(id); }
   d.onStage?.("scanning local files"); // enumerate + (below) hash the local vault — the other big initial cost
-  const local = aliasLocalPaths(d, await d.io.list(), [...remote.keys(), ...d.base.paths()]);
+  const local = aliasLocalPaths(d, await d.io.list(), [...remote.keys(), ...d.base.paths()], remote.keys());
   // INCOMING bulk-delete CONFIRMATION (D0041): count the base paths this pass would delete-LOCAL (missing
   // from the server manifest, still local, accepted by this device) and HOLD the batch for the user to
   // confirm if it exceeds their chosen threshold (off / > N files / > N% of the accepted base). The accepted

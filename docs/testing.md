@@ -69,6 +69,10 @@ with `keel record-measurement` after a meaningful change.
   Needs Obsidian installed (`OBSIDIAN_PATH` to override the auto-detected path) → **local/nightly gate,
   self-skips when absent, NOT wired into per-PR CI**. Not covered here (flaky through live GUIs, and
   covered headlessly instead): forced divergent-edit conflicts.
+- **Real-Obsidian e2e, combined folders (Sprint 19, issue038)** — `mounts.pwspec.ts` in the same layer. Device A
+  mounts a second vault into a folder; device B is an ordinary client of that vault. Edits must flow both ways,
+  neither server vault may hold a file of the other, and the folder's sync records must be in `data.json` before A
+  restarts. It takes about two minutes, because it waits out a whole mount poll.
 - **Real-Obsidian e2e, encrypted vault (Sprint 7, D0112)** — `e2ee.pwspec.ts` in the same layer. Device A
   starts on a plaintext seed vault. It then creates an ENCRYPTED vault through the plugin's own Encryption
   password dialog (two fields + CTA, driven by Playwright). Device B is staged on that vault with no pin
