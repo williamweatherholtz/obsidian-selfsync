@@ -324,4 +324,15 @@ package IssuesAi {
         :>> severity = Severity::Medium;
     }
     #Resolves dependency from dodEditGuard to issue035;
+
+    part issue036 : Issue {
+        :>> id = "a7d56370-3617-4694-8fca-e492f7a3f13c";
+        :>> title = "The commit guards and the key change had tests that a broken version would have passed";
+        :>> createdAt = "2027-01-02";
+        :>> createdBy = "ai";
+        :>> description = "Fault injection on 2027-01-02: of 238 faults planted in check-dispositions, check-dod-edits and check-staged-test-imports, the tests caught 115. No test ran the scripts as commands, so a guard that never exits 1 would have passed. check-dispositions also took any judge not registered as an AI for a person, so a misspelled name closed a finding. The server's refusals of a key change for a plain, same-key or not-ready vault were untested. The release rule counted these guard scripts as shipped code.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Medium;
+    }
+    #Resolves dependency from conclusiveGuardTests to issue036;
 }
