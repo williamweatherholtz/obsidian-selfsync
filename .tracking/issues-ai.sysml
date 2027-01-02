@@ -313,4 +313,15 @@ package IssuesAi {
         :>> severity = Severity::Low;
     }
     #Resolves dependency from pipelinePrevention to issue034;
+
+    part issue035 : Issue {
+        :>> id = "ee2940a9-f07d-41ac-a13b-147561f5da24";
+        :>> title = "A passed DoD could be reworded with no new verdict, so ten passes vouched for text nobody judged";
+        :>> createdAt = "2027-01-02";
+        :>> createdBy = "ai";
+        :>> description = "keel show suspect --explain on 2027-01-02 names ten tasks whose own criterion changed after the commit that judged them. Evidence had been written into the DoD text after the pass. Nothing refused the edit, so the tasks stayed suspect.";
+        :>> discoveredInField = false;
+        :>> severity = Severity::Medium;
+    }
+    #Resolves dependency from dodEditGuard to issue035;
 }

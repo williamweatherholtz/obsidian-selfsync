@@ -320,9 +320,10 @@ The six workflows (see the spec for detail):
   `core.hooksPath` points there, so a new checkout MUST run `git config core.hooksPath .githooks`
   (a cloud session does this itself: `.claude/hooks/session-start.sh` also installs the pinned keel)
   (the `pre-commit` keel gate, the `post-commit` push and the `pre-push` CI checks all depend on it).
-  `pre-push` refuses a push to `main` that fails the CI checks, or that changes shipped code without a version bump. This bit once: a
+  `pre-push` refuses a push to `main` that fails the CI checks, or that changes shipped code without a version bump.
   `pre-commit` also refuses a staged test whose module is missing (D0113) and a passed DoD reworded without a new
   verdict: evidence goes in a `// RAN:` comment (D0126). A `#Dispositions` edge needs a person's recorded pass (D0126).
+  This bit once: a
   machine-global `core.hooksPath` pointing at a non-existent directory meant NO hook ran in this
   repo at all — neither the push nor the `keel gate validate`/`guard` gate — while this file asserted the
   push hook was running (issueHooksNotInstalled). Verify with `git config --get core.hooksPath`.
